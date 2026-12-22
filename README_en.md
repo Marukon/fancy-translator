@@ -35,7 +35,7 @@ Fancy Translator is a translation tool that runs **entirely in your browser**. B
 
 | Mode | Trigger condition | Behavior |
 | --- | --- | --- |
-| **Auto** | Default | Entries (words/short phrases) go to dictionary analysis; sentences/paragraphs go to full-text translation |
+| **Auto** | Default | Applies to English only: English words/short phrases go to dictionary analysis; English sentences/paragraphs and Chinese/other languages go straight to full-text translation |
 | **Translate** | Manual | Always full-text translation, dictionary formatting is never used |
 | **Dictionary** | Manual | Always dictionary parsing, even for long text |
 
@@ -43,7 +43,7 @@ Switching modes or toggling dictionary options **re-runs the translation** on th
 
 ### 3. Dictionary mode
 
-- Local dictionary recognition rules: no line breaks, no sentence-ending punctuation, ≤ 50 characters, ≤ 4 foreign words or ≤ 8 Chinese characters.
+- Local dictionary recognition rules (Auto mode applies to English only): no line breaks, no sentence-ending punctuation, ≤ 50 characters, ≤ 4 English words; Chinese and other non-English inputs go directly to translation.
 - When browser Prompt API (on-device AI) is available, it is used for structured parsing; otherwise it automatically degrades to translation-engine + dictionary formatting.
 - For English words it fetches phonetics and parts of speech client-side, then translates each definition with the browser translation engine.
 - Renders Markdown structure (headings / bold / lists / inline code / blockquotes) in the result panel.

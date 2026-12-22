@@ -14,29 +14,50 @@ export interface DictionaryOptions {
 }
 
 /**
- * 判断输入文本是否满足单字、单词或简短词组的特征（适合自动触发词典查询）
- * 规则（严格对标“混元软件开发”规范）：
- * 1. 判空；
- * 2. 包含硬回车换行（\r/\n）则判定为段落，非单词；
- * 3. 包含断句标点（.。!?！？;；）判定为句子，非单字；
- * 4. 长度超过 50 个字符不按单字查词；
- * 5. 外文单词数 <= 4 且无中文（支持短语如 look forward to / break down）；
- * 6. 中文字符数 <= 8 且无外文单词（如 成语、单字词语）；
+ * 判断输入文本是否满足英文单词或简短词组的特征（适合自动触发词典查询）
+ * 规则：
+ * 1. 仅对英文生效（若已确定源语言则必须为英文，且输入须为纯英文；中文等非英文输入直接走翻译）；
+ * 2. 判空；
+ * 3. 包含硬回车换行（\r/\n）则判定为段落，非单词；
+ * 4. 包含断句标点（.。!?！？;；）判定为句子，非单词；
+ * 5. 长度超过 50 个字符不按查词处理；
+ * 6. 英文单词数 <= 4（支持短语如 look forward to / break down），且至少包含英文字母。
  */
-export function isDictionaryCandidate(text: string): boolean {
-  if (!text) return false
+export function isDictionaryCandidate(text: string, sourceLanguage?: string): boolean {
+  if (!text) {
+    return false
+  }
   const clean = text.trim()
-  if (!clean) return false
+  if (!clean) {
+    return false
+  }
 
-  if (clean.includes('\n') || clean.includes('\r')) return false
-  if (/[.。!?！？;；]$/.test(clean) || /[.。!?！？]/.test(clean)) return false
-  if (clean.length > 50) return false
+  if (sourceLanguage && sourceLanguage !== 'auto' && !sourceLanguage.toLowerCase().startsWith('en')) {
+    return false
+  }
 
-  const words = clean.match(/[a-zA-Z0-9'-]+/g) || []
-  const cjkChars = clean.match(/[\u4e00-\u9fff]/g) || []
+  if (clean.includes('\n') || clean.includes('\r')) {
+    return false
+  }
+  if (/[.。!?！？;；]$/.test(clean) || /[.。!?！？]/.test(clean)) {
+    return false
+  }
+  if (clean.length > 50) {
+    return false
+  }
 
-  if (cjkChars.length > 0 && cjkChars.length <= 8 && words.length === 0) return true
-  if (words.length > 0 && words.length <= 4 && cjkChars.length === 0) return true
+  if (!/^[a-z0-9\s'’-]+$/i.test(clean)) {
+    return false
+  }
+  if (!/[a-z]/i.test(clean)) {
+    return false
+  }
+
+  const words = clean.match(/[a-z0-9'’-]+/gi) || []
+
+  if (words.length > 0 && words.length <= 4) {
+    return true
+  }
 
   return false
 }

@@ -41,7 +41,7 @@
   "mode_select": "选择工作模式",
   "mode_select_tip": "切换自动模式 / 翻译模式 / 词典模式",
   "mode_auto": "自动模式",
-  "mode_auto_desc": "智能识别：输入单字或短语时启用词典解析，输入长句或段落时启用全文翻译",
+  "mode_auto_desc": "智能识别：仅对英文生效，输入英文单词或短语时启用词典解析，输入中文或长句段落时直接启用全文翻译",
   "mode_translate": "翻译模式",
   "mode_translate_desc": "强制直译：所有输入均进行标准直译，不调用词典格式",
   "mode_dictionary": "词典模式",

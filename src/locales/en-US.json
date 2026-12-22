@@ -41,7 +41,7 @@
   "mode_select": "Select Mode",
   "mode_select_tip": "Switch between Auto / Translate / Dictionary mode",
   "mode_auto": "Auto",
-  "mode_auto_desc": "Smart: Dictionary for words/phrases, translation for sentences/paragraphs",
+  "mode_auto_desc": "Smart (English only): Dictionary for English words/phrases; direct translation for Chinese, sentences, or paragraphs",
   "mode_translate": "Translate",
   "mode_translate_desc": "Force translation: Standard translation for all inputs without dictionary format",
   "mode_dictionary": "Dictionary",

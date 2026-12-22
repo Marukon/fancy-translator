@@ -111,7 +111,10 @@ export const useTranslatorStore = defineStore('translator', () => {
   const resolvedMode = computed<'translate' | 'dictionary'>(() => {
     if (translationMode.value === 'dictionary') return 'dictionary'
     if (translationMode.value === 'translate') return 'translate'
-    return isDictionaryCandidate(_sourceText.value) ? 'dictionary' : 'translate'
+    const effectiveSource = _sourceLanguage.value === 'auto'
+      ? _realSourceLanguage.value
+      : _sourceLanguage.value
+    return isDictionaryCandidate(_sourceText.value, effectiveSource) ? 'dictionary' : 'translate'
   })
 
   const isCurrentDictionary = computed(() => resolvedMode.value === 'dictionary')
@@ -346,7 +349,8 @@ export const useTranslatorStore = defineStore('translator', () => {
       return
     }
 
-    const isDict = translationMode.value === 'dictionary' || (translationMode.value === 'auto' && isDictionaryCandidate(text))
+    const isDict = translationMode.value === 'dictionary'
+      || (translationMode.value === 'auto' && isDictionaryCandidate(text, sourceLanguage))
 
     if (isDict) {
       try {
