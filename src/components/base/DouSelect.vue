@@ -2,6 +2,7 @@
 import {
   SelectContent,
   SelectItem,
+  SelectItemIndicator,
   SelectItemText,
   SelectPortal,
   SelectRoot,
@@ -24,10 +25,12 @@ defineProps<{
   placeholder?: string
   disabled?: boolean
   small?: boolean
+  variant?: 'default' | 'source' | 'target'
 }>()
 
 defineSlots<{
-  default: (props: { index: number, value: T, label: string, disabled?: boolean, extra?: U }) => any
+  default?: (props: { index: number, value: T, label: string, disabled?: boolean, extra?: U }) => any
+  prefix?: () => any
 }>()
 
 const modelValue = defineModel<T>({ required: true })
@@ -38,11 +41,15 @@ const open = ref(false)
 <template>
   <SelectRoot v-model="modelValue" v-model:open="open" :disabled="disabled">
     <SelectTrigger
-      v-bind="$attrs" class="select-wrapper" :class="{
-        active: open,
-        small,
-      }" :aria-label="label"
+      v-bind="$attrs"
+      class="select-wrapper"
+      :class="[
+        { active: open, small },
+        variant && variant !== 'default' ? `variant-${variant}` : '',
+      ]"
+      :aria-label="label"
     >
+      <slot name="prefix" />
       <SelectValue :placeholder="placeholder" class="label" :disabled="disabled">
         <template v-for="option, index of options" :key="option.value">
           <template v-if="modelValue === option.value">
@@ -56,19 +63,28 @@ const open = ref(false)
           </template>
         </template>
       </SelectValue>
-      <div class="i-mingcute-down-line" />
+      <div class="chevron i-mingcute-down-line" aria-hidden="true" />
     </SelectTrigger>
     <SelectPortal>
       <Transition name="trans-fade">
-        <SelectContent v-if="open" :body-lock="true" class="popup-wrapper" :side-offset="5" :class="{ small }">
+        <SelectContent
+          v-if="open"
+          :body-lock="true"
+          class="popup-wrapper"
+          :side-offset="6"
+          :class="[
+            { small },
+            variant && variant !== 'default' ? `variant-${variant}` : '',
+          ]"
+        >
           <SelectScrollUpButton class="scroll-button">
-            <div class="i-mingcute-up-fill" />
+            <div class="i-mingcute-up-fill" aria-hidden="true" />
           </SelectScrollUpButton>
 
           <SelectViewport class="popup-content">
             <template v-for="option, index of options" :key="option.value">
               <SelectItem :value="option.value" class="popup-label" :disabled="option.disabled">
-                <SelectItemText>
+                <SelectItemText class="popup-item-text">
                   <template v-if="!$slots.default">
                     {{ option.label }}
                   </template>
@@ -77,12 +93,15 @@ const open = ref(false)
                     :extra="option.extra" :index="index"
                   />
                 </SelectItemText>
+                <SelectItemIndicator class="popup-check">
+                  <div class="i-mingcute-check-line text-sm" aria-hidden="true" />
+                </SelectItemIndicator>
               </SelectItem>
             </template>
           </SelectViewport>
 
           <SelectScrollDownButton class="scroll-button">
-            <div class="i-mingcute-down-fill" />
+            <div class="i-mingcute-down-fill" aria-hidden="true" />
           </SelectScrollDownButton>
         </SelectContent>
       </Transition>
@@ -92,80 +111,198 @@ const open = ref(false)
 
 <style lang="scss" scoped>
 .select-wrapper {
-  --uno: flex items-center gap-1 text-sm cursor-pointer select-none;
-  --uno: ps-3 pe-2 py-1.5;
-  --uno: rounded-lg bg-light-400 dark:bg-dark-800;
-  --uno: border-1 border-dark/20 dark:border-light/20;
-  --uno: shadow-lg shadow-dark/3 dark:shadow-light/3;
-  --uno: transition duration-100;
+  --uno: flex items-center gap-1.5 text-sm cursor-pointer select-none;
+  min-block-size: 34px;
+  padding-inline-start: 0.65rem;
+  padding-inline-end: 0.5rem;
+  padding-block: 0.325rem;
+  border-radius: 0.625rem;
+  corner-shape: squircle;
+  --uno: bg-light-400/90 dark:bg-dark-800/90;
+  border: 1px solid var(--border-subtle);
+  --uno: shadow-sm shadow-dark/4 dark:shadow-black/20;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+
+  &:hover:not([data-disabled]) {
+    --uno: bg-light-600/80 dark:bg-dark-600/90;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
 
   .label {
-    --uno: flex-grow min-w-0 whitespace-nowrap text-ellipsis overflow-hidden;
+    --uno: flex-grow min-w-0 whitespace-nowrap text-ellipsis overflow-hidden font-medium;
+  }
+
+  .chevron {
+    --uno: flex-shrink-0 text-sm opacity-70;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 160ms ease, opacity 160ms ease;
+    }
+  }
+
+  &.active .chevron {
+    opacity: 1;
+    transform: rotate(180deg);
+  }
+
+  &.variant-source {
+    background-color: var(--source-accent-soft);
+    border-color: var(--source-accent-border);
+    color: var(--source-accent-text);
+
+    &:hover:not([data-disabled]),
+    &.active {
+      background-color: var(--source-accent-hover);
+      border-color: var(--source-accent);
+    }
+
+    &:focus-visible {
+      outline-color: var(--source-accent);
+    }
+  }
+
+  &.variant-target {
+    background-color: var(--target-accent-soft);
+    border-color: var(--target-accent-border);
+    color: var(--target-accent-text);
+
+    &:hover:not([data-disabled]),
+    &.active {
+      background-color: var(--target-accent-hover);
+      border-color: var(--target-accent);
+    }
+
+    &:focus-visible {
+      outline-color: var(--target-accent);
+    }
   }
 
   &.small {
-    --uno: text-xs py-1px ps-2 pe-1;
+    --uno: text-xs;
+    min-block-size: 28px;
+    padding-block: 0.15rem;
+    padding-inline-start: 0.5rem;
+    padding-inline-end: 0.35rem;
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: 40px;
+
+    &.small {
+      min-block-size: 34px;
+    }
   }
 }
 
 .trans-fade-enter-active,
 .trans-fade-leave-active {
-  transition: opacity 0.1s ease-in-out, transform 0.1s ease-in-out;
+  transition: opacity 0.12s ease-out;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity 0.12s ease-out, transform 0.12s ease-out;
+  }
 }
 
 .trans-fade-enter-from,
 .trans-fade-leave-to {
   opacity: 0;
-  transform: translateY(-10px);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(-6px);
+  }
 }
 
 :deep(.popup-wrapper) {
-  --uno: z-10 select-none max-w-90vw;
+  --uno: z-50 select-none max-w-90vw;
   --uno: overflow-hidden;
-  --uno: rounded-xl bg-light-500/40 dark:bg-dark-400/40;
-  --uno: backdrop-blur-md;
-  --uno: border-1 border-dark/20 dark:border-light/20;
-  --uno: shadow-lg shadow-dark/3 dark:shadow-light/3;
+  border-radius: 0.875rem;
+  corner-shape: squircle;
+  background-color: var(--surface-popup);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 16px 38px -12px rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.08);
+
+  &.variant-source {
+    border-color: var(--source-accent-border);
+  }
+
+  &.variant-target {
+    border-color: var(--target-accent-border);
+  }
 
   .popup-label {
-    --uno: m-1 py-1 ps-2 pe-3 min-w-30 min-w-0 whitespace-nowrap;
+    --uno: flex items-center justify-between gap-2 m-1 py-1.5 ps-2.5 pe-2.5 min-w-36 whitespace-nowrap;
     --uno: rounded-lg;
     --uno: transition-colors;
     --uno: cursor-pointer;
 
     &[data-disabled] {
-      --uno: opacity-50;
+      --uno: opacity-45;
       --uno: cursor-not-allowed;
     }
 
     &[data-highlighted] {
-      --uno: bg-dark-300/5 dark:bg-light-300/5 outline-none;
+      --uno: bg-dark-300/8 dark:bg-light-300/10 outline-none;
     }
 
-    &.popup-label[data-state="checked"] {
-      --uno: from-light-200 to-light-50 bg-linear-to-t dark:from-dark-800 dark:to-dark-400;
-      --uno: border-1 border-dark/20 dark:border-light/20;
+    &[data-state="checked"] {
+      --uno: font-medium bg-dark-300/8 dark:bg-light-300/12;
+      border: 1px solid var(--border-subtle);
     }
+  }
+
+  &.variant-source .popup-label[data-state="checked"] {
+    background-color: var(--source-accent-soft);
+    border-color: var(--source-accent-border);
+    color: var(--source-accent-text);
+  }
+
+  &.variant-target .popup-label[data-state="checked"] {
+    background-color: var(--target-accent-soft);
+    border-color: var(--target-accent-border);
+    color: var(--target-accent-text);
+  }
+
+  .popup-item-text {
+    --uno: min-w-0 truncate;
+  }
+
+  .popup-check {
+    --uno: flex items-center flex-shrink-0;
   }
 
   .popup-content {
-    --uno: text-base;
+    --uno: text-sm p-1 max-h-72;
   }
 
   .scroll-button {
-    --uno: h-25px flex cursor-default items-center justify-center;
-    --uno: bg-transparent;
+    --uno: h-24px flex cursor-default items-center justify-center;
+    --uno: bg-transparent opacity-70;
   }
 
   &.small {
     --uno: text-xs;
 
     .popup-label {
-      --uno: py-1px ps-2 pe-2 text-sm;
+      --uno: py-1 ps-2 pe-2 text-xs min-w-28;
     }
 
     .scroll-button {
       --uno: h-20px;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .select-wrapper {
+    border: 1px solid ButtonBorder;
+
+    &:focus-visible {
+      outline: 2px solid Highlight;
     }
   }
 }

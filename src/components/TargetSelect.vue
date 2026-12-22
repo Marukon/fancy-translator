@@ -47,7 +47,33 @@ const options = computed(() => {
 </script>
 
 <template>
-  <DouSelect v-model="targetLanguage" :options="options" :placeholder="t('target_language')" />
+  <DouSelect
+    v-model="targetLanguage"
+    :options="options"
+    :label="t('target_language_label')"
+    :placeholder="t('target_language')"
+    variant="target"
+  >
+    <template #prefix>
+      <span class="lang-role-tag" aria-hidden="true">
+        <span class="i-mingcute-translate-2-line text-sm" />
+        <span>{{ t('target_tag') }}</span>
+      </span>
+      <span class="lang-role-divider" aria-hidden="true" />
+    </template>
+  </DouSelect>
 </template>
 
-<style scoped lang="scss"></style>
+<style scoped lang="scss">
+.lang-role-tag {
+  --uno: inline-flex items-center gap-1 flex-shrink-0 text-xs font-semibold tracking-wide;
+  color: var(--target-accent);
+}
+
+.lang-role-divider {
+  inline-size: 1px;
+  block-size: 0.875rem;
+  flex-shrink: 0;
+  background-color: var(--target-accent-border);
+}
+</style>

@@ -13,25 +13,34 @@ defineProps<{
 <style scoped lang="scss">
 button {
   --uno: p-2 select-none cursor-pointer;
-  --uno: rounded-lg bg-light-400 dark:bg-dark-800;
-  --uno: border-1 border-dark/20 dark:border-light/20;
-  --uno: shadow-lg shadow-dark/3 dark:shadow-light/3;
-  --uno: transition duration-100 will-change-transform;
+  border-radius: 0.625rem;
+  corner-shape: squircle;
+  --uno: bg-light-400/90 dark:bg-dark-800/90;
+  border: 1px solid var(--border-subtle);
+  --uno: shadow-sm shadow-dark/4 dark:shadow-black/20;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
 
   &.small {
     --uno: py-1 px-2 text-sm;
   }
 
-  &:hover {
-    --uno: bg-light-700 dark:bg-dark-200;
+  &:hover:not(:disabled) {
+    --uno: bg-light-700/85 dark:bg-dark-500/90;
   }
 
-  &:active {
-    --uno: scale-90;
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
+  &:active:not(:disabled) {
+    @media (prefers-reduced-motion: no-preference) {
+      transform: scale(0.95);
+    }
   }
 
   &:disabled {
-    --uno: scale-100 opacity-50 cursor-not-allowed pointer-events-none bg-light-400 dark:bg-dark-800;
+    --uno: opacity-45 cursor-not-allowed;
   }
 }
 </style>

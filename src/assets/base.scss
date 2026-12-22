@@ -1,8 +1,89 @@
 :root,
 :host {
+  color-scheme: light;
   --font-sans: 'SN Pro', Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
   --font-mono: 'Maple Mono NF CN', 'OperatorMonoSSmLig Nerd Font', 'Cascadia Code PL', 'FantasqueSansMono Nerd Font', 'operator mono', 'Fira code Retina', 'Fira code', 'Consolas', Monaco, 'Hannotate SC', monospace, -apple-system;
   --font-mono--font-feature-settings: "cv01" 1, "calt" 0;
+
+  /* Semantic tokens: Source (输入 / 原文) - crisp slate-blue editorial ink */
+  --source-accent: #1d4ed8;
+  --source-accent-text: #1e40af;
+  --source-accent-soft: color-mix(in oklab, var(--source-accent) 10%, transparent);
+  --source-accent-hover: color-mix(in oklab, var(--source-accent) 16%, transparent);
+  --source-accent-border: color-mix(in oklab, var(--source-accent) 30%, transparent);
+  --surface-source: rgba(255, 255, 255, 0.82);
+  --surface-source-header: color-mix(in oklab, var(--source-accent) 5%, rgba(255, 255, 255, 0.9));
+  --border-source: rgba(28, 25, 23, 0.14);
+  --border-source-focus: color-mix(in oklab, var(--source-accent) 52%, transparent);
+  --shadow-source: 0 12px 32px -12px rgba(29, 78, 216, 0.10), 0 2px 6px -1px rgba(28, 25, 23, 0.05);
+  --shadow-source-focus: 0 14px 36px -12px rgba(29, 78, 216, 0.18), 0 0 0 3px color-mix(in oklab, var(--source-accent) 14%, transparent);
+
+  /* Semantic tokens: Target (目标 / 译文) - calm emerald-teal reading surface */
+  --target-accent: #0f766e;
+  --target-accent-text: #115e59;
+  --target-accent-soft: color-mix(in oklab, var(--target-accent) 10%, transparent);
+  --target-accent-hover: color-mix(in oklab, var(--target-accent) 16%, transparent);
+  --target-accent-border: color-mix(in oklab, var(--target-accent) 32%, transparent);
+  --surface-target: rgba(242, 248, 247, 0.78);
+  --surface-target-header: color-mix(in oklab, var(--target-accent) 6%, rgba(244, 249, 248, 0.92));
+  --border-target: color-mix(in oklab, var(--target-accent) 22%, rgba(28, 25, 23, 0.12));
+  --shadow-target: 0 10px 28px -14px rgba(15, 118, 110, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+
+  /* Shared UI tokens */
+  --surface-popup: rgba(255, 255, 255, 0.94);
+  --border-subtle: rgba(28, 25, 23, 0.12);
+  --focus-ring-color: var(--source-accent);
+  --scrollbar-thumb: #a8a29e;
+  --scrollbar-thumb-hover: #78716c;
+  --scrollbar-track: transparent;
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --source-accent: #60a5fa;
+  --source-accent-text: #93c5fd;
+  --source-accent-soft: color-mix(in oklab, var(--source-accent) 16%, transparent);
+  --source-accent-hover: color-mix(in oklab, var(--source-accent) 24%, transparent);
+  --source-accent-border: color-mix(in oklab, var(--source-accent) 36%, transparent);
+  --surface-source: rgba(34, 35, 39, 0.78);
+  --surface-source-header: color-mix(in oklab, var(--source-accent) 7%, rgba(38, 40, 46, 0.88));
+  --border-source: rgba(255, 255, 255, 0.13);
+  --border-source-focus: color-mix(in oklab, var(--source-accent) 56%, transparent);
+  --shadow-source: 0 14px 36px -14px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow-source-focus: 0 16px 40px -14px rgba(0, 0, 0, 0.52), 0 0 0 3px color-mix(in oklab, var(--source-accent) 20%, transparent);
+
+  --target-accent: #2dd4bf;
+  --target-accent-text: #5eead4;
+  --target-accent-soft: color-mix(in oklab, var(--target-accent) 15%, transparent);
+  --target-accent-hover: color-mix(in oklab, var(--target-accent) 23%, transparent);
+  --target-accent-border: color-mix(in oklab, var(--target-accent) 36%, transparent);
+  --surface-target: rgba(24, 31, 31, 0.74);
+  --surface-target-header: color-mix(in oklab, var(--target-accent) 8%, rgba(27, 36, 36, 0.88));
+  --border-target: color-mix(in oklab, var(--target-accent) 24%, rgba(255, 255, 255, 0.10));
+  --shadow-target: 0 12px 30px -14px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(45, 212, 191, 0.08);
+
+  --surface-popup: rgba(30, 31, 35, 0.94);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --scrollbar-thumb: #6b7280;
+  --scrollbar-thumb-hover: #9ca3af;
+}
+
+@media (forced-colors: active) {
+  :root,
+  :root.dark {
+    --source-accent: Highlight;
+    --source-accent-text: CanvasText;
+    --source-accent-border: ButtonBorder;
+    --target-accent: Highlight;
+    --target-accent-text: CanvasText;
+    --target-accent-border: ButtonBorder;
+    --border-source: CanvasText;
+    --border-target: CanvasText;
+    --border-source-focus: Highlight;
+    --border-subtle: ButtonBorder;
+    --focus-ring-color: Highlight;
+  }
 }
 
 body {
@@ -14,27 +95,43 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: var(--font-mono--font-feature-settings);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-  background-color: transparent;
-}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+    background-color: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  --uno: bg-stone-300 dark:bg-stone-500;
-  border-radius: 10px;
-}
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 10px;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  --uno: bg-stone-400 dark:bg-stone-400;
-}
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
 
-::-webkit-scrollbar-track {
-  background-color: transparent;
+  ::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
 }
 
 ::selection {
   --uno: bg-dark-200 text-light-50 dark:bg-light-200 dark:text-dark-500;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }

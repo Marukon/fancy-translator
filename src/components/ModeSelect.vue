@@ -33,6 +33,7 @@ const options = computed(() => [
   <DouSelect
     v-model="translationMode"
     :options="options"
+    :label="t('mode_select')"
     :placeholder="t('mode_select')"
     :title="t('mode_select_tip')"
     class="mode-select-trigger"

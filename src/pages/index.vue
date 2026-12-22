@@ -14,8 +14,8 @@ import TargetSelect from '@/components/TargetSelect.vue'
 import { useDisplayName } from '@/composables/useDisplayName'
 import { type HistoryItem, useHistoryStore } from '@/stores/history'
 import { useTranslatorStore } from '@/stores/translator'
-import { cleanPdfText } from '@/utils/text.util'
 import { renderMarkdown } from '@/utils/markdown.util'
+import { cleanPdfText } from '@/utils/text.util'
 
 const displayName = useDisplayName()
 
@@ -149,65 +149,70 @@ function handleHistorySelect(item: HistoryItem) {
 
 <template>
   <div class="mx-auto mt-2 flex flex-col gap-4 max-w-1280px">
-    <div class="h-20px md:h-30px" />
+    <div class="h-12px md:h-24px" />
     <div v-if="!isTranslatorSupported" class="error-container f-ring">
       {{ t('browser_not_support') }}
     </div>
     <template v-else>
-      <div class="flex flex-col gap-4 items-start relative md:flex-row">
-        <div class="f-ring flex flex-col gap-4 w-full md:w-1/2 max-h-75dvh min-h-200px h-fit min-w-0">
-          <div class="toolbar flex gap-2 items-center px-4 pt-4 min-w-0">
+      <div class="translator-grid">
+        <!-- 输入语言面板（原文 / 编辑区） -->
+        <section
+          class="panel-card panel-source"
+          :aria-label="t('source_language_label')"
+        >
+          <div class="panel-header panel-header-source">
             <SourceSelect class="flex-shrink min-w-0" />
-            <DouButton
-              v-if="supportMoreLanguages"
-              small
-              :title="t('swap_languages')"
-              class="flex-shrink-0 flex items-center justify-center p-1.5!"
-              @click="handleSwapLanguages"
-            >
-              <div class="i-mingcute-transfer-line text-base" />
-            </DouButton>
-            <TargetSelect class="flex-shrink min-w-0" />
-            <ModeSelect class="flex-shrink min-w-0" />
 
             <div class="ms-auto flex items-center gap-1.5 flex-shrink-0">
+              <ModeSelect class="flex-shrink min-w-0" />
               <DouButton
                 small
                 :title="t('history')"
+                :aria-label="t('history')"
                 class="flex items-center gap-1 text-xs py-1.5 px-2.5"
                 @click="historyOpen = true"
               >
-                <div class="i-mingcute-history-line text-base" />
+                <div class="i-mingcute-history-line text-base" aria-hidden="true" />
                 <span class="hidden sm:inline">{{ t('history') }}</span>
               </DouButton>
             </div>
           </div>
+
+          <label for="source-text-input" class="visually-hidden">
+            {{ t('source_text_label') }}
+          </label>
           <textarea
-            ref="textarea" v-model="sourceText" :disabled="disabledTextarea" name="input" row="1"
+            id="source-text-input"
+            ref="textarea"
+            v-model="sourceText"
+            :disabled="disabledTextarea"
+            name="input"
+            rows="3"
             :placeholder="t('input_placeholder')"
-            class="outline-none w-full resize-none px-4 text-xl flex-grow min-h-0 text-justify"
+            class="source-textarea"
             @paste="handlePasteEvent"
           />
-          <div class="toolbar flex gap-2 items-center px-4 pb-4 justify-between">
+
+          <div class="panel-footer">
             <div class="flex items-center gap-2 flex-wrap">
               <!-- 清洗 PDF 换行 -->
               <DouButton
                 v-if="sourceText && !autoCleanPdf"
                 small
                 :title="t('clean_pdf_title')"
-                class="flex items-center gap-1 text-xs py-1 px-2 text-amber-600 dark:text-amber-400"
+                class="flex items-center gap-1 text-xs py-1 px-2 text-amber-700 dark:text-amber-400"
                 @click="handleCleanPdf"
               >
-                <div class="i-mingcute-broom-line text-sm" />
+                <div class="i-mingcute-broom-line text-sm" aria-hidden="true" />
                 <span>{{ t('clean_pdf') }}</span>
               </DouButton>
 
               <!-- 自动清洗开关 -->
-              <label class="flex items-center gap-1 text-xs select-none cursor-pointer text-dark-500/80 dark:text-light-500/80 hover:opacity-100 transition py-1 px-1 rounded hover:bg-dark-500/5 dark:hover:bg-light-300/5">
+              <label class="flex items-center gap-1.5 text-xs select-none cursor-pointer text-dark-500/80 dark:text-light-500/80 hover:opacity-100 transition py-1 px-1.5 rounded-md hover:bg-dark-500/5 dark:hover:bg-light-300/5">
                 <input
                   v-model="autoCleanPdf"
                   type="checkbox"
-                  class="cursor-pointer accent-amber-500 w-3.5 h-3.5 rounded"
+                  class="cursor-pointer accent-amber-600 w-3.5 h-3.5 rounded"
                 >
                 <span>{{ t('auto_clean_pdf') }}</span>
               </label>
@@ -217,10 +222,10 @@ function handleHistorySelect(item: HistoryItem) {
                 v-if="sourceText"
                 small
                 :title="t('clear_input')"
-                class="flex items-center gap-1 text-xs py-1 px-2 text-red-500! hover:bg-red-500/10!"
+                class="flex items-center gap-1 text-xs py-1 px-2 text-red-600! dark:text-red-400! hover:bg-red-500/10!"
                 @click="handleClear"
               >
-                <div class="i-mingcute-close-line text-sm" />
+                <div class="i-mingcute-close-line text-sm" aria-hidden="true" />
                 <span>{{ t('clear_input') }}</span>
               </DouButton>
 
@@ -229,10 +234,10 @@ function handleHistorySelect(item: HistoryItem) {
                 v-else
                 small
                 :title="t('paste')"
-                class="flex items-center gap-1 text-xs py-1 px-2 opacity-75"
+                class="flex items-center gap-1 text-xs py-1 px-2 opacity-80"
                 @click="handlePaste"
               >
-                <div class="i-mingcute-clipboard-line text-sm" />
+                <div class="i-mingcute-clipboard-line text-sm" aria-hidden="true" />
                 <span>{{ t('paste') }}</span>
               </DouButton>
             </div>
@@ -242,63 +247,97 @@ function handleHistorySelect(item: HistoryItem) {
               <CopyButton :text="sourceText" />
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- 桌面端文本互换按钮（居中悬浮在两个文本框之间） -->
-        <div class="hidden md:flex absolute left-1/2 top-28 -translate-x-1/2 z-10">
-          <DouButton
-            :disabled="!replacedTranslationResult"
-            :title="t('swap_content')"
-            class="rounded-full! w-10 h-10 p-0! shadow-lg shadow-dark-500/10 dark:shadow-light-500/10 bg-white/95 dark:bg-dark-700/95 backdrop-blur-md flex items-center justify-center hover:scale-110 active:scale-95 transition-all text-dark-600 dark:text-light-200 border-1 border-dark-500/20 dark:border-light-300/20"
-            @click="handleSwapContent"
-          >
-            <div class="i-mingcute-transfer-line text-lg" />
-          </DouButton>
-        </div>
-
-        <!-- 移动端文本互换按钮 -->
-        <div class="flex md:hidden justify-center my--2 w-full z-10">
-          <DouButton
-            :disabled="!replacedTranslationResult"
-            small
-            :title="t('swap_content')"
-            class="rounded-full! py-1! px-3! flex items-center gap-1.5 text-xs shadow-md bg-white/90 dark:bg-dark-700/90 backdrop-blur-md border-1 border-dark-500/20 dark:border-light-300/20"
-            @click="handleSwapContent"
-          >
-            <div class="i-mingcute-transfer-line rotate-90 text-sm" />
-            <span>{{ t('swap_content') }}</span>
-          </DouButton>
-        </div>
-
-        <div class="f-ring flex flex-col max-h-75dvh min-h-200px w-full md:w-1/2">
-          <h1
-            class="text-2xl font-light p-4 flex select-none items-center justify-between text-dark-500/50 dark:text-light-300/50"
-          >
-            <span :class="{ 'text-teal-600 dark:text-teal-400 font-normal': isCurrentDictionary }">
-              {{ isCurrentDictionary ? `📖 ${t('dictionary_analysis')}` : t('translate_result') }}
-            </span>
-            <div v-if="isTranslating" class="i-mingcute-loading-3-line animate-spin text-teal-600 dark:text-teal-400" />
-            <div v-else-if="translateResult?.duration" class="text-sm text-gray-400 dark:text-gray-500">
-              {{ translateResult?.duration?.toFixed(2) }} ms
+        <!-- 中间流向衔接与互换控制（无遮挡，桌面端竖排 / 移动端横排） -->
+        <div class="panel-connector">
+          <div class="connector-top">
+            <DouButton
+              v-if="supportMoreLanguages"
+              small
+              :title="t('swap_languages')"
+              :aria-label="t('swap_languages')"
+              class="connector-circle-btn"
+              @click="handleSwapLanguages"
+            >
+              <div class="i-mingcute-transfer-line text-base" aria-hidden="true" />
+            </DouButton>
+            <div v-else class="flow-indicator" aria-hidden="true">
+              <div class="hidden md:block i-mingcute-arrow-right-line text-base rtl:rotate-180" />
+              <div class="block md:hidden i-mingcute-arrow-down-line text-base" />
             </div>
-          </h1>
-          <div class="p-4 pt-0 overflow-y-auto text-xl flex flex-col gap-4">
+          </div>
+
+          <div class="connector-mid">
+            <!-- 桌面端文本互换按钮 -->
+            <DouButton
+              :disabled="!replacedTranslationResult"
+              :title="t('swap_content')"
+              :aria-label="t('swap_content')"
+              class="connector-circle-btn connector-swap-desktop"
+              @click="handleSwapContent"
+            >
+              <div class="i-mingcute-transfer-line text-base" aria-hidden="true" />
+            </DouButton>
+
+            <!-- 移动端文本互换按钮 -->
+            <DouButton
+              :disabled="!replacedTranslationResult"
+              small
+              :title="t('swap_content')"
+              class="connector-swap-mobile rounded-full! py-1! px-3! items-center gap-1.5 text-xs"
+              @click="handleSwapContent"
+            >
+              <div class="i-mingcute-transfer-line rotate-90 text-sm" aria-hidden="true" />
+              <span>{{ t('swap_content') }}</span>
+            </DouButton>
+          </div>
+        </div>
+
+        <!-- 目标语言面板（译文 / 词典输出区） -->
+        <section
+          class="panel-card panel-target"
+          :aria-label="t('target_language_label')"
+        >
+          <div class="panel-header panel-header-target">
+            <TargetSelect class="flex-shrink min-w-0" />
+
+            <div class="ms-auto flex items-center gap-2 flex-shrink-0">
+              <h2
+                class="result-mode-badge"
+                :class="{ 'is-dictionary': isCurrentDictionary }"
+              >
+                {{ isCurrentDictionary ? `📖 ${t('dictionary_analysis')}` : t('translate_result') }}
+              </h2>
+              <div
+                v-if="isTranslating"
+                class="i-mingcute-loading-3-line animate-spin text-base"
+                style="color: var(--target-accent)"
+                aria-hidden="true"
+              />
+              <span v-else-if="translateResult?.duration" class="duration-chip">
+                {{ translateResult?.duration?.toFixed(2) }} ms
+              </span>
+            </div>
+          </div>
+
+          <div class="target-body">
             <div
               v-if="supportMoreLanguages && languageDetectionList?.length && sourceLanguage === 'auto'"
-              class="f-ring lh-[normal] text-sm p-3 flex flex-col gap-2 select-none items-start justify-center rounded-xl!"
+              class="status-card flex flex-col gap-2 select-none items-start justify-center"
             >
-              <h1>
+              <h3 class="text-xs font-medium opacity-80">
                 {{ t('language_detection_confidence') }}
-              </h1>
-              <div class="flex overflow-y-auto gap-1 min-w-100% w-0 flex-grow">
+              </h3>
+              <div class="flex overflow-y-auto gap-1.5 min-w-100% w-0 flex-grow">
                 <div
                   v-for="item in languageDetectionList" :key="item.detectedLanguage"
-                  class="f-ring lh-[normal] text-xs px-2 flex flex-col rounded-lg!"
+                  class="confidence-pill"
                 >
                   <p class="whitespace-nowrap">
                     {{ displayName.getLabel(item.detectedLanguage) }}
                   </p>
-                  <p class="whitespace-nowrap opacity-50">
+                  <p class="whitespace-nowrap opacity-60">
                     {{ (item.confidence * 100).toPrecision(4) }}%
                   </p>
                 </div>
@@ -306,7 +345,7 @@ function handleHistorySelect(item: HistoryItem) {
             </div>
             <div
               v-if="!isLanguageDetectorSupported || languageDetectorStatus?.status === 'downloading' || languageDetectorStatus?.status === 'error'"
-              class="f-ring lh-[normal] text-sm p-3 flex flex-col gap-2 select-none items-center justify-center rounded-xl!"
+              class="status-card flex flex-col gap-2 select-none items-center justify-center"
             >
               <template v-if="!isLanguageDetectorSupported">
                 {{ t('browser_not_support_language_detection') }}
@@ -314,7 +353,7 @@ function handleHistorySelect(item: HistoryItem) {
               <template v-else-if="languageDetectorStatus?.status === 'downloading'">
                 <div class="flex flex-col gap-4 items-center">
                   <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-loading-3-line animate-spin text-lg" />
+                    <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
                     {{ t('language_detection_model_downloading') }} ({{ ((languageDetectorStatus?.progress || 0) * 100).toFixed(2) }}%)
                   </div>
                   <DouProgress :progress="(languageDetectorStatus?.progress || 0) * 100" />
@@ -323,7 +362,7 @@ function handleHistorySelect(item: HistoryItem) {
               <template v-else-if="languageDetectorStatus?.status === 'error'">
                 <div class="flex flex-col gap-4 items-center">
                   <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-warning-line text-lg" />
+                    <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
                     {{ t('language_detection_model_download_failed') }}
                   </div>
                   {{ languageDetectorStatus?.error?.message }}
@@ -332,7 +371,7 @@ function handleHistorySelect(item: HistoryItem) {
             </div>
             <div
               v-if="translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error'"
-              class="f-ring lh-[normal] text-sm p-3 flex flex-col gap-2 select-none items-center justify-center rounded-xl!"
+              class="status-card flex flex-col gap-2 select-none items-center justify-center"
             >
               <template v-if="translatorStatus?.status === 'downloading'">
                 <div class="flex flex-col gap-4 items-center">
@@ -342,7 +381,7 @@ function handleHistorySelect(item: HistoryItem) {
                     }}
                   </div>
                   <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-loading-3-line animate-spin text-lg" />
+                    <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
                     {{
                       translatorStatus?.noNeedToDownload ? t('translator_model_loading') : t('translator_model_downloading') }}
                     <template v-if="!translatorStatus?.noNeedToDownload">
@@ -358,7 +397,7 @@ function handleHistorySelect(item: HistoryItem) {
               <template v-else-if="translatorStatus?.status === 'error'">
                 <div class="flex flex-col gap-4 items-center">
                   <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-warning-line text-lg" />
+                    <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
                     {{ t('translator_model_download_failed') }}
                   </div>
                   {{ translatorStatus?.error?.message }}
@@ -368,7 +407,8 @@ function handleHistorySelect(item: HistoryItem) {
             <template v-else>
               <div
                 v-if="translateResult?.error"
-                class="text-red-600 p-3 rounded-xl bg-red-600/10 dark:text-red-400 lh-[normal]"
+                role="alert"
+                class="text-red-700 p-3 rounded-xl bg-red-600/10 dark:text-red-400 lh-[normal] text-base"
               >
                 {{ translateResult?.error?.message }}
               </div>
@@ -376,21 +416,31 @@ function handleHistorySelect(item: HistoryItem) {
                 <!-- 词典模式下支持渲染结构化 Markdown -->
                 <div
                   v-if="isCurrentDictionary"
-                  class="markdown-output text-base leading-relaxed select-text"
+                  class="markdown-output text-base leading-relaxed select-text flex-grow"
                   v-html="renderedMarkdown || '...'"
                 />
                 <!-- 普通翻译模式下保留原生纯文本排版 -->
-                <div v-else class="whitespace-pre-wrap text-justify select-text">
+                <div
+                  v-else
+                  class="target-plain-output whitespace-pre-wrap text-justify select-text flex-grow"
+                  :class="{ 'is-placeholder': !replacedTranslationResult }"
+                >
                   {{ replacedTranslationResult || '...' }}
-                </div>
-                <div class="toolbar flex gap-2 items-center justify-end pt-4 text-base">
-                  <SpeechButton :text="replacedTranslationResult" :lang="realTargetLanguage" />
-                  <CopyButton :text="replacedTranslationResult" />
                 </div>
               </template>
             </template>
           </div>
-        </div>
+
+          <div
+            v-if="!(translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error') && !translateResult?.error"
+            class="panel-footer panel-footer-end"
+          >
+            <div class="flex items-center gap-2">
+              <SpeechButton :text="replacedTranslationResult" :lang="realTargetLanguage" />
+              <CopyButton :text="replacedTranslationResult" />
+            </div>
+          </div>
+        </section>
       </div>
     </template>
     <HistoryDrawer v-model:open="historyOpen" @select="handleHistorySelect" />
@@ -398,10 +448,217 @@ function handleHistorySelect(item: HistoryItem) {
 </template>
 
 <style scoped lang="scss">
+.translator-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+
+  @media (min-width: 768px) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0.625rem;
+  }
+}
+
 .f-ring {
   --uno: shadow-xl shadow-dark-500/3 dark:shadow-light-500/3 border-1 border-dark-500/20 dark:border-light-300/20 rounded-2xl;
   --uno: bg-white/30 dark:bg-dark-700/30;
   --uno: backdrop-blur-md;
+}
+
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 250px;
+  max-block-size: 75dvh;
+  border-radius: 1.125rem;
+  corner-shape: squircle;
+  overflow: hidden;
+  backdrop-filter: blur(14px);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.panel-source {
+  background-color: var(--surface-source);
+  border: 1px solid var(--border-source);
+  box-shadow: var(--shadow-source);
+
+  &:focus-within {
+    border-color: var(--border-source-focus);
+    box-shadow: var(--shadow-source-focus);
+  }
+}
+
+.panel-target {
+  background-color: var(--surface-target);
+  border: 1px solid var(--border-target);
+  box-shadow: var(--shadow-target);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  padding-inline: 1rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.panel-header-source {
+  background-color: var(--surface-source-header);
+}
+
+.panel-header-target {
+  background-color: var(--surface-target-header);
+  border-block-end-color: var(--border-target);
+}
+
+.source-textarea {
+  --uno: outline-none w-full resize-none text-xl flex-grow min-h-0 text-justify bg-transparent;
+  min-block-size: 132px;
+  padding-inline: 1rem;
+  padding-block: 0.875rem;
+  line-height: 1.6;
+
+  &::placeholder {
+    --uno: text-stone-400 dark:text-stone-500;
+  }
+}
+
+.target-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  flex-grow: 1;
+  min-block-size: 132px;
+  overflow-y: auto;
+  padding-inline: 1rem;
+  padding-block: 0.875rem;
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+
+.target-plain-output {
+  &.is-placeholder {
+    --uno: text-stone-400 dark:text-stone-500 select-none;
+  }
+}
+
+.panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  padding-block-start: 0.5rem;
+  padding-block-end: 0.875rem;
+}
+
+.panel-footer-end {
+  justify-content: flex-end;
+}
+
+.panel-connector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-block: 0.125rem;
+
+  @media (min-width: 768px) {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-block-start: 0.75rem;
+    gap: 0;
+  }
+}
+
+.connector-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  @media (min-width: 768px) {
+    min-block-size: 34px;
+  }
+}
+
+.connector-mid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  @media (min-width: 768px) {
+    flex-grow: 1;
+  }
+}
+
+.flow-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 9999px;
+  background-color: var(--target-accent-soft);
+  border: 1px solid var(--target-accent-border);
+  color: var(--target-accent-text);
+}
+
+.connector-circle-btn {
+  border-radius: 9999px !important;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.connector-swap-desktop {
+  display: none;
+
+  @media (min-width: 768px) {
+    display: flex;
+  }
+}
+
+.connector-swap-mobile {
+  display: inline-flex;
+
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+
+.result-mode-badge {
+  --uno: select-none text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap;
+  background-color: color-mix(in oklab, currentColor 8%, transparent);
+  opacity: 0.78;
+
+  &.is-dictionary {
+    opacity: 1;
+    background-color: var(--target-accent-soft);
+    color: var(--target-accent-text);
+    border: 1px solid var(--target-accent-border);
+  }
+}
+
+.duration-chip {
+  --uno: text-xs font-mono opacity-55 whitespace-nowrap select-none;
+}
+
+.status-card {
+  --uno: lh-[normal] text-sm p-3 rounded-xl;
+  background-color: color-mix(in oklab, var(--surface-target) 70%, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.confidence-pill {
+  --uno: lh-[normal] text-xs px-2 py-1 flex flex-col rounded-lg;
+  border: 1px solid var(--border-subtle);
 }
 
 .error-container {
@@ -422,6 +679,23 @@ function handleHistorySelect(item: HistoryItem) {
 
   blockquote {
     --uno: border-s-3 border-teal-500/50 ps-3 my-1.5 opacity-85 italic;
+  }
+}
+
+@media (forced-colors: active) {
+  .panel-source,
+  .panel-target {
+    border: 1px solid CanvasText;
+  }
+
+  .panel-source:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .flow-indicator,
+  .result-mode-badge {
+    border: 1px solid CanvasText;
   }
 }
 </style>
