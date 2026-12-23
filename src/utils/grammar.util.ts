@@ -1546,6 +1546,266 @@ const ENGLISH_IDIOMATIC_RULES: LocalRule[] = [
       reasonEn: 'Use "take" (took) for time spent; "cost" is primarily used for money or effort/consequences.',
     }),
   },
+  {
+    id: 'do-make-collocation',
+    category: 'idiomatic',
+    pattern: /\b(do|does|did|doing)\s+(a|an|the|this|that|my|your|his|her|our|their)\s+(decision|mistake|choice|promise|effort|plan|difference|suggestion|complaint|excuse|attempt)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { do: 'make', does: 'makes', did: 'made', doing: 'making' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'make')
+      const fixed = `${verb} ${match[2]} ${match[3]}`
+      return {
+        replacement: fixed,
+        reasonZh: `「${match[3]}」在英语中固定与 make 搭配（${fixed}），而非用 do。`,
+        reasonEn: `"${match[3]}" collocates idiomatically with "make" ("${fixed}"), not "do".`,
+      }
+    },
+  },
+  {
+    id: 'make-do-collocation',
+    category: 'idiomatic',
+    pattern: /\b(make|makes|made|making)\s+((?:some|a lot of|the|my|your|his|her|our|their)\s+)?(homework|housework|research|exercise|chores|business)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { make: 'do', makes: 'does', made: 'did', making: 'doing' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'do')
+      const fixed = `${verb} ${match[2] || ''}${match[3]}`
+      return {
+        replacement: fixed,
+        reasonZh: `「${match[3]}」在英语中固定与 do 搭配（${fixed}），而非用 make。`,
+        reasonEn: `"${match[3]}" collocates idiomatically with "do" ("${fixed}"), not "make".`,
+      }
+    },
+  },
+  {
+    id: 'write-homework',
+    category: 'idiomatic',
+    pattern: /\b(write|writes|wrote|writing)\s+((?:the|my|your|his|her|our|their)\s+)?homework\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { write: 'do', writes: 'does', wrote: 'did', writing: 'doing' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'do')
+      const fixed = `${verb} ${match[2] || ''}homework`
+      return {
+        replacement: fixed,
+        reasonZh: '“写作业”英语地道搭配是 do homework，而非中式直译 write homework。',
+        reasonEn: 'The natural English collocation is "do homework", rather than "write homework".',
+      }
+    },
+  },
+  {
+    id: 'say-language',
+    category: 'idiomatic',
+    pattern: /\b(say|says|said|saying)\s+(English|Chinese|Japanese|French|Spanish|German|Korean|Italian|Russian)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { say: 'speak', says: 'speaks', said: 'spoke', saying: 'speaking' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'speak')
+      const fixed = `${verb} ${match[2]}`
+      return {
+        replacement: fixed,
+        reasonZh: `表达“说某种语言”地道动词为 speak（${fixed}），say 多用于引述具体话语内容。`,
+        reasonEn: `Use "speak ${match[2]}" for languages; "say" introduces specific words or statements.`,
+      }
+    },
+  },
+  {
+    id: 'see-tv-video',
+    category: 'idiomatic',
+    pattern: /\b(see|sees|saw|seeing)\s+((?:the|a|this|that)\s+)?(TV|television|video|videos|livestream|match)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { see: 'watch', sees: 'watches', saw: 'watched', seeing: 'watching' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'watch')
+      const fixed = `${verb} ${match[2] || ''}${match[3]}`
+      return {
+        replacement: fixed,
+        reasonZh: `“看电视/视频/比赛”强调专注观看动态画面，英语地道搭配用 watch（${fixed}），而非 see。`,
+        reasonEn: `Use "watch" ("${fixed}") for moving screens, videos, or matches rather than "see".`,
+      }
+    },
+  },
+  {
+    id: 'open-meeting',
+    category: 'idiomatic',
+    pattern: /\b(open|opens|opened|opening)\s+(a|the|this)\s+(meeting|conference|workshop|seminar|party)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { open: 'hold', opens: 'holds', opened: 'held', opening: 'holding' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'hold')
+      const fixed = `${verb} ${match[2]} ${match[3]}`
+      return {
+        replacement: fixed,
+        reasonZh: `“开会/举办活动”地道搭配是 hold 或 have（${fixed}），而非直译 open。`,
+        reasonEn: `Use "hold" or "have" ("${fixed}") instead of literal "open" for meetings and events.`,
+      }
+    },
+  },
+  {
+    id: 'give-favor',
+    category: 'idiomatic',
+    pattern: /\b(give|gives|gave|giving)\s+(me|him|her|us|them|you)\s+a\s+favor\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = { give: 'do', gives: 'does', gave: 'did', giving: 'doing' }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'do')
+      const fixed = `${verb} ${match[2]} a favor`
+      return {
+        replacement: fixed,
+        reasonZh: `“帮某人一个忙”固定搭配是 do sb. a favor（${fixed}），而非 give sb. a favor。`,
+        reasonEn: `The idiomatic phrase is "do someone a favor" ("${fixed}"), not "give".`,
+      }
+    },
+  },
+  {
+    id: 'join-activity',
+    category: 'idiomatic',
+    pattern: /\b(join|joins|joined|joining)\s+((?:the|this|that|a|an)\s+)?(activity|activities|event|events|competition|contest|discussion)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = {
+        join: 'take part in',
+        joins: 'takes part in',
+        joined: 'took part in',
+        joining: 'taking part in',
+      }
+      const verb = preserveCase(match[1], map[match[1].toLowerCase()] || 'take part in')
+      const fixed = `${verb} ${match[2] || ''}${match[3]}`
+      return {
+        replacement: fixed,
+        reasonZh: `join 多指加入组织/团队，表达“参加活动/比赛/讨论”用 take part in 或 participate in（${fixed}）更地道。`,
+        reasonEn: `"join" usually applies to groups/clubs; use "take part in" or "participate in" for activities and competitions.`,
+      }
+    },
+  },
+  {
+    id: 'heavy-traffic',
+    category: 'idiomatic',
+    pattern: /\b(big|large|crowded)\s+traffic\b/gi,
+    replace: (match) => {
+      const fixed = `${preserveCase(match[1], 'heavy')} traffic`
+      return {
+        replacement: fixed,
+        reasonZh: `形容“交通拥堵/车流量大”英语习惯用 heavy traffic，而非直译 ${match[0]}。`,
+        reasonEn: `Use the natural collocation "heavy traffic" instead of "${match[0]}".`,
+      }
+    },
+  },
+  {
+    id: 'strong-tea-coffee',
+    category: 'idiomatic',
+    pattern: /\b(thick|heavy|big)\s+(tea|coffee)\b/gi,
+    replace: (match) => {
+      const fixed = `${preserveCase(match[1], 'strong')} ${match[2]}`
+      return {
+        replacement: fixed,
+        reasonZh: `形容茶或咖啡“浓”，英语地道搭配是 strong ${match[2]}，而非 ${match[1]} ${match[2]}。`,
+        reasonEn: `Use "strong ${match[2]}" rather than "${match[0]}" to describe concentrated tea or coffee.`,
+      }
+    },
+  },
+  {
+    id: 'high-salary-fever',
+    category: 'idiomatic',
+    pattern: /\b(big|large|expensive)\s+(salary|wages|income|fever|temperature)\b/gi,
+    replace: (match) => {
+      const fixed = `${preserveCase(match[1], 'high')} ${match[2]}`
+      return {
+        replacement: fixed,
+        reasonZh: `形容薪水或体温“高”，英语习惯搭配 high（${fixed}），而非 ${match[1]}。`,
+        reasonEn: `Use "high ${match[2]}" instead of "${match[0]}".`,
+      }
+    },
+  },
+  {
+    id: 'pay-big-attention',
+    category: 'idiomatic',
+    pattern: /\b(pay|pays|paid|paying)\s+(?:a\s+)?(big|large|high)\s+attention\b/gi,
+    replace: (match) => {
+      const fixed = `${match[1]} close attention`
+      return {
+        replacement: fixed,
+        reasonZh: `attention 为不可数名词，表示“高度重视/密切关注”地道搭配是 ${fixed}。`,
+        reasonEn: `"attention" is uncountable; use "${fixed}" instead of "${match[0]}".`,
+      }
+    },
+  },
+  {
+    id: 'by-this-way',
+    category: 'idiomatic',
+    pattern: /\bby\s+this\s+way\b/gi,
+    replace: (match) => {
+      const fixed = preserveCase(match[0], 'in this way')
+      return {
+        replacement: fixed,
+        reasonZh: '表达“通过这种方式”地道介词搭配为 in this way（或直接用 this way），英语中不说 by this way。',
+        reasonEn: 'Use "in this way" (or simply "this way") instead of "by this way".',
+      }
+    },
+  },
+  {
+    id: 'reason-is-because',
+    category: 'idiomatic',
+    pattern: /\b(the reason (?:why [^.!?]{1,45} )?(?:is|was))\s+because\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} that`,
+      reasonZh: '「the reason ... is because」存在“原因”与“因为”的语义重复，书面地道句式为 the reason ... is that。',
+      reasonEn: '"the reason ... is because" is redundant; use "the reason ... is that".',
+    }),
+  },
+  {
+    id: 'due-to-the-fact-that',
+    category: 'idiomatic',
+    pattern: /\bdue\s+to\s+the\s+fact\s+that\b/gi,
+    replace: match => ({
+      replacement: preserveCase(match[0], 'because'),
+      reasonZh: '「due to the fact that」过于冗长啰嗦，精简为 because 表达更直接有力。',
+      reasonEn: '"due to the fact that" is wordy; replace it with "because" for clearer, tighter prose.',
+    }),
+  },
+  {
+    id: 'at-this-point-in-time',
+    category: 'idiomatic',
+    pattern: /\bat\s+this\s+point\s+in\s+time\b/gi,
+    replace: match => ({
+      replacement: preserveCase(match[0], 'currently'),
+      reasonZh: '「at this point in time」属于冗长套话，直接用 currently 或 now 更简洁地道。',
+      reasonEn: '"at this point in time" is wordy filler; "currently" or "now" is much more concise.',
+    }),
+  },
+  {
+    id: 'each-and-every',
+    category: 'idiomatic',
+    pattern: /\beach\s+and\s+every\b/gi,
+    replace: match => ({
+      replacement: preserveCase(match[0], 'every'),
+      reasonZh: '「each and every」语气偏冗长重复，大多数语境下直接用 every 更干练自然。',
+      reasonEn: '"each and every" is redundant in most contexts; "every" is cleaner and more direct.',
+    }),
+  },
+  {
+    id: 'in-the-future-days',
+    category: 'idiomatic',
+    pattern: /\bin\s+the\s+future\s+days\b/gi,
+    replace: match => ({
+      replacement: preserveCase(match[0], 'in the coming days'),
+      reasonZh: '“在未来的日子里”地道表达是 in the coming days 或 in the days ahead，而非直译 in the future days。',
+      reasonEn: 'Use "in the coming days" or "in the days ahead" instead of "in the future days".',
+    }),
+  },
+  {
+    id: 'a-large-amount-of-countable',
+    category: 'idiomatic',
+    pattern: /\b(a\s+(?:large|great|huge))\s+amount\s+of\s+(people|students|friends|books|questions|problems|mistakes|things|users|customers|items)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} number of ${match[2]}`,
+      reasonZh: `amount of 通常修饰不可数名词，修饰可数复数「${match[2]}」应用 ${match[1]} number of 更地道规范。`,
+      reasonEn: `"amount of" pairs with uncountable nouns; use "${match[1]} number of ${match[2]}" for countable plurals.`,
+    }),
+  },
+  {
+    id: 'contact-with-someone',
+    category: 'idiomatic',
+    pattern: /\b(contact|contacts|contacted|contacting)\s+with\s+(me|him|her|us|them|you|our team|customer support)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} ${match[2]}`,
+      reasonZh: 'contact 作动词时为及物动词，直接接联系对象（contact sb.），不加多余介词 with。',
+      reasonEn: 'As a verb, "contact" takes a direct object ("contact someone") without "with".',
+    }),
+  },
 ]
 
 const CHINESE_GRAMMAR_RULES: LocalRule[] = [
@@ -1642,6 +1902,66 @@ const CHINESE_IDIOMATIC_RULES: LocalRule[] = [
       replacement: '能够',
       reasonZh: '“可以”与“能够”语义重复，保留其一即可。',
       reasonEn: 'Redundant modal verbs; keep one.',
+    }),
+  },
+  {
+    id: 'zh-redundant-currently-ing',
+    category: 'idiomatic',
+    pattern: /目前正在/g,
+    replace: () => ({
+      replacement: '正在',
+      reasonZh: '“目前”与“正在”时间义重叠，直接保留“正在”更凝练自然。',
+      reasonEn: '"目前" and "正在" overlap in time reference; "正在" alone is more concise.',
+    }),
+  },
+  {
+    id: 'zh-redundant-increasingly',
+    category: 'idiomatic',
+    pattern: /更加越来越|越来越更/g,
+    replace: () => ({
+      replacement: '越来越',
+      reasonZh: '程度递增副词叠用显得累赘，保留“越来越”表达更顺畅。',
+      reasonEn: 'Redundant degree adverbs; keep "越来越".',
+    }),
+  },
+  {
+    id: 'zh-redundant-triumph-return',
+    category: 'idiomatic',
+    pattern: /凯旋归来/g,
+    replace: () => ({
+      replacement: '凯旋',
+      reasonZh: '“凯旋”本身已含“胜利归来”之意，与“归来”语意重复，精简为“凯旋”更规范。',
+      reasonEn: '"凯旋" already means returning victoriously; remove the redundant "归来".',
+    }),
+  },
+  {
+    id: 'zh-redundant-avoid-dont',
+    category: 'idiomatic',
+    pattern: /切忌不要/g,
+    replace: () => ({
+      replacement: '切忌',
+      reasonZh: '“切忌”本身意为“千万不要”，再加“不要”会造成否定重复，改为“切忌”更准确。',
+      reasonEn: '"切忌" already means "must not"; remove the double negative "不要".',
+    }),
+  },
+  {
+    id: 'zh-redundant-laugh',
+    category: 'idiomatic',
+    pattern: /忍俊不禁地笑(?:了起来|了)?/g,
+    replace: () => ({
+      replacement: '忍俊不禁',
+      reasonZh: '“忍俊不禁”已包含“忍不住发笑”之意，无需再加“地笑”，精简后更地道。',
+      reasonEn: '"忍俊不禁" already means unable to hold back a laugh; omit the redundant "地笑".',
+    }),
+  },
+  {
+    id: 'zh-redundant-gap',
+    category: 'idiomatic',
+    pattern: /悬殊很大/g,
+    replace: () => ({
+      replacement: '悬殊',
+      reasonZh: '“悬殊”已表示“相差很大”，无需再叠加“很大”。',
+      reasonEn: '"悬殊" already means a huge disparity; omit the redundant "很大".',
     }),
   },
 ]
@@ -1904,6 +2224,466 @@ export function extractDiffHunks(
   return hunks
 }
 
+const ARTICLES_SET = new Set(['a', 'an', 'the'])
+const DETERMINERS_SET = new Set([
+  'a',
+  'an',
+  'the',
+  'this',
+  'that',
+  'these',
+  'those',
+  'some',
+  'any',
+  'each',
+  'every',
+  'my',
+  'your',
+  'his',
+  'her',
+  'its',
+  'our',
+  'their',
+])
+const PREPOSITIONS_SET = new Set([
+  'in',
+  'on',
+  'at',
+  'to',
+  'for',
+  'with',
+  'of',
+  'by',
+  'from',
+  'about',
+  'into',
+  'onto',
+  'over',
+  'under',
+  'through',
+  'across',
+  'between',
+  'among',
+  'during',
+  'after',
+  'before',
+  'as',
+  'upon',
+  'within',
+  'without',
+  'toward',
+  'towards',
+  'against',
+  'around',
+])
+const CONJUNCTIONS_SET = new Set([
+  'and',
+  'but',
+  'or',
+  'so',
+  'yet',
+  'because',
+  'although',
+  'though',
+  'while',
+  'whereas',
+  'however',
+  'therefore',
+  'that',
+  'which',
+  'who',
+  'if',
+  'when',
+  'since',
+  'unless',
+  'as',
+])
+const MODALS_SET = new Set([
+  'can',
+  'could',
+  'will',
+  'would',
+  'shall',
+  'should',
+  'may',
+  'might',
+  'must',
+])
+const INTENSIFIERS_SET = new Set([
+  'very',
+  'really',
+  'so',
+  'quite',
+  'rather',
+  'pretty',
+  'extremely',
+  'super',
+  'just',
+  'actually',
+  'basically',
+  'literally',
+])
+const LIGHT_VERBS_SET = new Set([
+  'make',
+  'makes',
+  'made',
+  'making',
+  'do',
+  'does',
+  'did',
+  'doing',
+  'have',
+  'has',
+  'had',
+  'having',
+  'take',
+  'takes',
+  'took',
+  'taking',
+  'get',
+  'gets',
+  'got',
+  'getting',
+  'give',
+  'gives',
+  'gave',
+  'giving',
+  'put',
+  'puts',
+  'putting',
+  'keep',
+  'keeps',
+  'kept',
+  'keeping',
+  'hold',
+  'holds',
+  'held',
+  'holding',
+  'turn',
+  'turns',
+  'turned',
+  'turning',
+  'bring',
+  'brings',
+  'brought',
+  'bringing',
+  'set',
+  'sets',
+  'setting',
+  'go',
+  'goes',
+  'went',
+  'going',
+  'come',
+  'comes',
+  'came',
+  'coming',
+])
+
+const CONTRACTION_EXPANSION_MAP: Record<string, string> = {
+  'don\'t': 'do not',
+  'doesn\'t': 'does not',
+  'didn\'t': 'did not',
+  'can\'t': 'cannot',
+  'cannot': 'can not',
+  'won\'t': 'will not',
+  'wouldn\'t': 'would not',
+  'shouldn\'t': 'should not',
+  'couldn\'t': 'could not',
+  'isn\'t': 'is not',
+  'aren\'t': 'are not',
+  'wasn\'t': 'was not',
+  'weren\'t': 'were not',
+  'haven\'t': 'have not',
+  'hasn\'t': 'has not',
+  'hadn\'t': 'had not',
+  'i\'m': 'i am',
+  'you\'re': 'you are',
+  'we\'re': 'we are',
+  'they\'re': 'they are',
+  'he\'s': 'he is',
+  'she\'s': 'she is',
+  'it\'s': 'it is',
+  'that\'s': 'that is',
+  'there\'s': 'there is',
+  'i\'ve': 'i have',
+  'you\'ve': 'you have',
+  'we\'ve': 'we have',
+  'they\'ve': 'they have',
+  'i\'ll': 'i will',
+  'you\'ll': 'you will',
+  'we\'ll': 'we will',
+  'they\'ll': 'they will',
+  'let\'s': 'let us',
+}
+
+const IRREGULAR_FAMILY_GROUPS: string[][] = [
+  ['be', 'am', 'is', 'are', 'was', 'were', 'been', 'being'],
+  ['have', 'has', 'had', 'having'],
+  ['do', 'does', 'did', 'done', 'doing'],
+  ['go', 'goes', 'went', 'gone', 'going'],
+  ['make', 'makes', 'made', 'making'],
+  ['take', 'takes', 'took', 'taken', 'taking'],
+  ['get', 'gets', 'got', 'gotten', 'getting'],
+  ['give', 'gives', 'gave', 'given', 'giving'],
+  ['come', 'comes', 'came', 'coming'],
+  ['see', 'sees', 'saw', 'seen', 'seeing'],
+  ['know', 'knows', 'knew', 'known', 'knowing'],
+  ['think', 'thinks', 'thought', 'thinking'],
+  ['find', 'finds', 'found', 'finding'],
+  ['tell', 'tells', 'told', 'telling'],
+  ['say', 'says', 'said', 'saying'],
+  ['write', 'writes', 'wrote', 'written', 'writing'],
+  ['speak', 'speaks', 'spoke', 'spoken', 'speaking'],
+  ['keep', 'keeps', 'kept', 'keeping'],
+  ['begin', 'begins', 'began', 'begun', 'beginning'],
+  ['grow', 'grows', 'grew', 'grown', 'growing'],
+  ['bring', 'brings', 'brought', 'bringing'],
+  ['build', 'builds', 'built', 'building'],
+  ['choose', 'chooses', 'chose', 'chosen', 'choosing'],
+  ['feel', 'feels', 'felt', 'feeling'],
+  ['leave', 'leaves', 'left', 'leaving'],
+  ['meet', 'meets', 'met', 'meeting'],
+  ['run', 'runs', 'ran', 'running'],
+  ['send', 'sends', 'sent', 'sending'],
+  ['spend', 'spends', 'spent', 'spending'],
+  ['understand', 'understands', 'understood', 'understanding'],
+]
+
+const WORD_TO_FAMILY = new Map<string, number>()
+IRREGULAR_FAMILY_GROUPS.forEach((group, idx) => {
+  for (const w of group) {
+    WORD_TO_FAMILY.set(w, idx)
+  }
+})
+
+function extractLowerWords(text: string): string[] {
+  return (text.toLowerCase().replace(/’/g, '\'').match(/[a-z0-9']+/g) || [])
+}
+
+function areInflectionVariants(a: string, b: string): boolean {
+  if (!a || !b || a === b) {
+    return false
+  }
+  const famA = WORD_TO_FAMILY.get(a)
+  if (famA !== undefined && famA === WORD_TO_FAMILY.get(b)) {
+    return true
+  }
+  const stripSuffix = (w: string) => w
+    .replace(/ies$/, 'y')
+    .replace(/ied$/, 'y')
+    .replace(/(?:ing|ed|es|er|est|ly|s)$/, '')
+  const rootA = stripSuffix(a)
+  const rootB = stripSuffix(b)
+  if (rootA.length >= 3 && (rootA === rootB || a.startsWith(rootB) || b.startsWith(rootA))) {
+    return true
+  }
+  return false
+}
+
+function looksPassivePhrase(words: string[]): boolean {
+  const beSet = new Set(['be', 'am', 'is', 'are', 'was', 'were', 'been', 'being'])
+  for (let i = 0; i < words.length - 1; i++) {
+    if (beSet.has(words[i])) {
+      const next = words[i + 1]
+      if (next.endsWith('ed') || next.endsWith('en') || ['made', 'done', 'built', 'sent', 'kept', 'held', 'found', 'told', 'said', 'seen', 'known', 'shown'].includes(next)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * 语言学差异归因解释器：针对本地回译产出的最小短语差异块，自动判断改动类型并生成具体原因解析
+ */
+export function explainIdiomaticDiffHunk(
+  original: string,
+  suggestion: string,
+  isZhUI: boolean,
+): string {
+  const origTrim = original.trim()
+  const suggTrim = suggestion.trim()
+  const origWords = extractLowerWords(origTrim)
+  const suggWords = extractLowerWords(suggTrim)
+
+  const origJoined = origWords.join(' ')
+  const suggJoined = suggWords.join(' ')
+
+  // 1. 仅标点或大小写润色
+  if (origWords.length > 0 && origJoined === suggJoined) {
+    return isZhUI
+      ? `调整了「${origTrim}」的标点或大小写为「${suggTrim}」，使英文断句与书面格式更规范自然。`
+      : `Adjusted punctuation or capitalization ("${origTrim}" → "${suggTrim}") for cleaner standard formatting.`
+  }
+
+  // 2. 纯补充（原句缺失某个功能词或成分）
+  if (origWords.length === 0 && suggWords.length > 0) {
+    if (suggWords.every(w => ARTICLES_SET.has(w))) {
+      return isZhUI
+        ? `补充冠词「${suggTrim}」，更符合英语名词的泛指/特指限定习惯。`
+        : `Added the article "${suggTrim}" to match standard English noun determination.`
+    }
+    if (suggWords.every(w => PREPOSITIONS_SET.has(w))) {
+      return isZhUI
+        ? `补充介词「${suggTrim}」，使动宾或修饰搭配更完整地道。`
+        : `Added the preposition "${suggTrim}" for a more natural collocation.`
+    }
+    if (suggWords.every(w => CONJUNCTIONS_SET.has(w))) {
+      return isZhUI
+        ? `补充衔接词「${suggTrim}」，让分句之间的语义过渡更顺畅自然。`
+        : `Added the connector "${suggTrim}" to make the clause transition smoother.`
+    }
+    return isZhUI
+      ? `补充「${suggTrim}」，使句子语义更完整、更贴合英语母语表达习惯。`
+      : `Added "${suggTrim}" for a more complete and natural-sounding phrasing.`
+  }
+
+  // 3. 纯精简（删去冗余词）
+  if (suggWords.length === 0 && origWords.length > 0) {
+    if (origWords.every(w => ARTICLES_SET.has(w))) {
+      return isZhUI
+        ? `省略多余冠词「${origTrim}」，泛指、抽象或固定搭配中通常不加该冠词。`
+        : `Omitted the unnecessary article "${origTrim}" for more natural usage.`
+    }
+    if (origWords.every(w => PREPOSITIONS_SET.has(w))) {
+      return isZhUI
+        ? `省略多余介词「${origTrim}」，直接衔接后续成分更简洁地道。`
+        : `Removed the unnecessary preposition "${origTrim}" for cleaner phrasing.`
+    }
+    if (origWords.every(w => INTENSIFIERS_SET.has(w))) {
+      return isZhUI
+        ? `精简冗余修饰词「${origTrim}」，英文表达更干练克制。`
+        : `Trimmed the filler modifier "${origTrim}" for tighter, more natural prose.`
+    }
+    return isZhUI
+      ? `删去冗余成分「${origTrim}」，让句式更简洁利落、贴近母语习惯。`
+      : `Removed redundant "${origTrim}" to make the sentence more concise.`
+  }
+
+  // 4. 缩略形式 ↔ 完整形式
+  if (CONTRACTION_EXPANSION_MAP[origJoined] === suggJoined) {
+    return isZhUI
+      ? `将缩略形式「${origTrim}」展开为「${suggTrim}」，书面语境下表达更清晰正式。`
+      : `Expanded "${origTrim}" to "${suggTrim}" for a clearer, more formal written tone.`
+  }
+  if (CONTRACTION_EXPANSION_MAP[suggJoined] === origJoined) {
+    return isZhUI
+      ? `将「${origTrim}」合并为缩略形式「${suggTrim}」，语气更自然贴近日常母语表达。`
+      : `Contracted "${origTrim}" to "${suggTrim}" for a more natural conversational flow.`
+  }
+
+  // 5. 词序调整（用词相同，排列顺序优化）
+  if (
+    origWords.length >= 2
+    && origWords.length === suggWords.length
+    && [...origWords].sort().join(' ') === [...suggWords].sort().join(' ')
+  ) {
+    return isZhUI
+      ? `将词序由「${origTrim}」调整为「${suggTrim}」，更符合英语母语的修饰语序与信息重心习惯。`
+      : `Reordered "${origTrim}" to "${suggTrim}" for more natural English word order and emphasis.`
+  }
+
+  // 6. 冠词 / 限定词替换
+  if (origWords.every(w => DETERMINERS_SET.has(w)) && suggWords.every(w => DETERMINERS_SET.has(w))) {
+    return isZhUI
+      ? `将限定词/冠词「${origTrim}」调整为「${suggTrim}」，在特指、泛指或指代关系上更贴合语境。`
+      : `Changed determiner "${origTrim}" to "${suggTrim}" for more accurate specificity and reference.`
+  }
+
+  // 7. 介词搭配替换
+  if (origWords.every(w => PREPOSITIONS_SET.has(w)) && suggWords.every(w => PREPOSITIONS_SET.has(w))) {
+    return isZhUI
+      ? `将介词「${origTrim}」替换为「${suggTrim}」，更符合英语固定介词搭配与空间/逻辑用法。`
+      : `Replaced preposition "${origTrim}" with "${suggTrim}" to match idiomatic English collocation.`
+  }
+
+  // 8. 情态动词 / 语气调整
+  if (
+    (origWords.every(w => MODALS_SET.has(w)) || origJoined === 'have to' || origJoined === 'need to')
+    && (suggWords.every(w => MODALS_SET.has(w)) || suggJoined === 'have to' || suggJoined === 'need to')
+  ) {
+    return isZhUI
+      ? `将情态表达「${origTrim}」调整为「${suggTrim}」，语气的委婉度或确定感更贴合母语表达习惯。`
+      : `Adjusted modal phrasing from "${origTrim}" to "${suggTrim}" for a more natural tone and nuance.`
+  }
+
+  // 9. 连接词 / 逻辑过渡词替换
+  if (origWords.every(w => CONJUNCTIONS_SET.has(w)) && suggWords.every(w => CONJUNCTIONS_SET.has(w))) {
+    return isZhUI
+      ? `将衔接词「${origTrim}」改为「${suggTrim}」，分句间的逻辑关系表达更准确自然。`
+      : `Changed connector "${origTrim}" to "${suggTrim}" for clearer logical flow between clauses.`
+  }
+
+  // 10. 语态调整（被动 ↔ 主动）
+  const origPassive = looksPassivePhrase(origWords)
+  const suggPassive = looksPassivePhrase(suggWords)
+  if (origPassive !== suggPassive) {
+    return isZhUI
+      ? suggPassive
+        ? `改为被动表达「${suggTrim}」替代「${origTrim}」，突出动作承受对象，语境更客观地道。`
+        : `将较迂回的被动表达「${origTrim}」改为主动形式「${suggTrim}」，表达更直接有力。`
+      : suggPassive
+        ? `Used passive phrasing "${suggTrim}" instead of "${origTrim}" for a more natural focus.`
+        : `Shifted from passive "${origTrim}" to active "${suggTrim}" for more direct phrasing.`
+  }
+
+  // 11. 单复数 / 时态 / 词形微调
+  if (origWords.length === 1 && suggWords.length === 1 && areInflectionVariants(origWords[0], suggWords[0])) {
+    return isZhUI
+      ? `调整词形/时态（「${origTrim}」→「${suggTrim}」），使时态呼应或单复数搭配更自然贴切。`
+      : `Adjusted word form/tense ("${origTrim}" → "${suggTrim}") for smoother grammatical flow.`
+  }
+
+  // 12. 泛用程度副词 + 形容词 → 更精准单音/高级词（如 very good → excellent）
+  if (origWords.length === 2 && INTENSIFIERS_SET.has(origWords[0]) && suggWords.length === 1) {
+    return isZhUI
+      ? `用更具表现力的精准词汇「${suggTrim}」替代「${origTrim}」，避免泛用程度副词「${origWords[0]}」，表达更地道。`
+      : `Replaced "${origTrim}" with the stronger, more precise word "${suggTrim}" instead of a generic intensifier.`
+  }
+
+  // 13. 轻动词搭配优化（make/do/have/take/get/give 等替换或升级为更精准实义动词）
+  const sharesTailWord = origWords.length >= 2
+    && suggWords.length >= 2
+    && origWords[origWords.length - 1] === suggWords[suggWords.length - 1]
+  if (
+    origWords[0] !== suggWords[0]
+    && (
+      (origWords.some(w => LIGHT_VERBS_SET.has(w)) && suggWords.some(w => LIGHT_VERBS_SET.has(w)))
+      || (LIGHT_VERBS_SET.has(origWords[0]) && sharesTailWord)
+    )
+  ) {
+    return isZhUI
+      ? `优化动词固定搭配，用更精准的「${suggTrim}」替代泛用表达「${origTrim}」，更符合英语母语习惯。`
+      : `Improved verb collocation from "${origTrim}" to the more precise "${suggTrim}".`
+  }
+
+  // 14. 短语精简（改写后显著更短）
+  if (origWords.length >= suggWords.length + 2) {
+    return isZhUI
+      ? `将较冗长的「${origTrim}」精简为「${suggTrim}」，句式更紧凑凝练、信息传达更直接。`
+      : `Condensed wordy "${origTrim}" into "${suggTrim}" for cleaner, more concise phrasing.`
+  }
+
+  // 15. 地道短语展开（改写后表达更完整地道）
+  if (suggWords.length >= origWords.length + 2) {
+    return isZhUI
+      ? `将「${origTrim}」展开为英语常用地道短语「${suggTrim}」，语义衔接更自然饱满。`
+      : `Expanded "${origTrim}" into the more idiomatic English phrasing "${suggTrim}".`
+  }
+
+  // 16. 单词或短语同义选词升级
+  if (origWords.length === 1 && suggWords.length === 1) {
+    return isZhUI
+      ? `将「${origTrim}」替换为更贴合语境的「${suggTrim}」，选词更精准地道、减少中式直译感。`
+      : `Replaced "${origTrim}" with "${suggTrim}" for a more precise and natural word choice.`
+  }
+
+  return isZhUI
+    ? `将「${origTrim}」润色为「${suggTrim}」，在短语搭配与语感节奏上更贴近英语母语表达习惯。`
+    : `Refined "${origTrim}" to "${suggTrim}" for more natural idiomatic phrasing and flow.`
+}
+
 /**
  * 运行本地规则库（英文 / 中文）
  */
@@ -2153,12 +2933,15 @@ async function tryBrowserLanguageModel(
       ? parsed.issues
           .map((item: any, idx: number) => {
             const cat: GrammarIssueCategory = item?.category === 'idiomatic' ? 'idiomatic' : 'grammar'
+            const orig = String(item?.original || '').trim()
+            const sugg = String(item?.suggestion || '').trim()
+            const rawReason = String(item?.reason || '').trim()
             return {
               id: `ai_${idx + 1}`,
               category: cat,
-              original: String(item?.original || '').trim(),
-              suggestion: String(item?.suggestion || '').trim(),
-              reason: String(item?.reason || '').trim(),
+              original: orig,
+              suggestion: sugg,
+              reason: rawReason || explainIdiomaticDiffHunk(orig, sugg, isZhUI),
             }
           })
           .filter((item: GrammarIssue) => {
@@ -2262,9 +3045,7 @@ export async function analyzeGrammar(
                 category: 'idiomatic',
                 original: hunk.original,
                 suggestion: hunk.suggestion,
-                reason: isZhUI
-                  ? '本地神经翻译语义回译对比发现可更自然地道的表达，仅标出差异片段供参考。'
-                  : 'More natural phrasing identified via local on-device back-translation diff.',
+                reason: explainIdiomaticDiffHunk(hunk.original, hunk.suggestion, isZhUI),
               })
             }
             finalText = trimmedPolished
