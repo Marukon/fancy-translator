@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LANGUAGES } from '@/constants/lang'
 import { isDictionaryCandidate, resolveDictionaryEntry } from '@/utils/dict.util'
+import { analyzeGrammar, type GrammarAnalysisResult } from '@/utils/grammar.util'
 
 export interface LanguageDetectionResult {
   detectedLanguage: string
@@ -46,16 +47,37 @@ function getLanguageDetectorAPI(): any {
 }
 
 export const useTranslatorStore = defineStore('translator', () => {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const isTranslatorSupported = ref(!!getTranslatorAPI())
   const isLanguageDetectorSupported = ref(!!getLanguageDetectorAPI())
   const translatorStatus = ref<TranslatorStatusItem>()
   const languageDetectorStatus = ref<LanguageDetectorStatusItem>()
   const supportMoreLanguages = useStorage('fancy_support_more_languages', false)
-  const translationMode = useStorage<'auto' | 'translate' | 'dictionary'>('fancy_translation_mode', 'auto')
+  const translationMode = useStorage<'auto' | 'translate' | 'dictionary' | 'grammar'>('fancy_translation_mode', 'auto')
   const dictShowPhonetics = useStorage('fancy_dict_show_phonetics', false)
   const dictShowExamples = useStorage('fancy_dict_show_examples', false)
+  const grammarCheckErrors = useStorage('fancy_grammar_check_errors', true)
+  const grammarCheckIdiomatic = useStorage('fancy_grammar_check_idiomatic', true)
+
+  function toggleGrammarErrors() {
+    if (grammarCheckErrors.value && !grammarCheckIdiomatic.value) {
+      // 保证语法纠错与地道润色至少保留一项开启
+      grammarCheckIdiomatic.value = true
+      grammarCheckErrors.value = false
+      return
+    }
+    grammarCheckErrors.value = !grammarCheckErrors.value
+  }
+
+  function toggleGrammarIdiomatic() {
+    if (grammarCheckIdiomatic.value && !grammarCheckErrors.value) {
+      grammarCheckErrors.value = true
+      grammarCheckIdiomatic.value = false
+      return
+    }
+    grammarCheckIdiomatic.value = !grammarCheckIdiomatic.value
+  }
 
   watch(supportMoreLanguages, (val) => {
     if (!val) {
@@ -69,7 +91,10 @@ export const useTranslatorStore = defineStore('translator', () => {
     translate(_sourceText.value)
   })
 
-  watch([translationMode, dictShowPhonetics, dictShowExamples], () => {
+  watch([translationMode, dictShowPhonetics, dictShowExamples, grammarCheckErrors, grammarCheckIdiomatic], () => {
+    if (translationMode.value !== 'grammar') {
+      grammarResult.value = undefined
+    }
     if (_sourceText.value?.trim()) {
       translate(_sourceText.value)
     }
@@ -84,6 +109,7 @@ export const useTranslatorStore = defineStore('translator', () => {
   const _targetLanguage = ref(supportMoreLanguages.value ? 'zh-Hans' : 'auto')
   const translateController = ref<AbortController>()
   const isTranslating = ref(false)
+  const grammarResult = ref<GrammarAnalysisResult>()
   const translateResult = ref<{
     error?: Error
     result: string
@@ -108,7 +134,8 @@ export const useTranslatorStore = defineStore('translator', () => {
     return 'zh-Hans'
   })
 
-  const resolvedMode = computed<'translate' | 'dictionary'>(() => {
+  const resolvedMode = computed<'translate' | 'dictionary' | 'grammar'>(() => {
+    if (translationMode.value === 'grammar') return 'grammar'
     if (translationMode.value === 'dictionary') return 'dictionary'
     if (translationMode.value === 'translate') return 'translate'
     const effectiveSource = _sourceLanguage.value === 'auto'
@@ -118,6 +145,7 @@ export const useTranslatorStore = defineStore('translator', () => {
   })
 
   const isCurrentDictionary = computed(() => resolvedMode.value === 'dictionary')
+  const isCurrentGrammar = computed(() => resolvedMode.value === 'grammar')
 
   const sourceLanguage = computed({
     get: () => _sourceLanguage.value,
@@ -252,6 +280,63 @@ export const useTranslatorStore = defineStore('translator', () => {
     }
   }
 
+  async function localBackTranslateEn(text: string, signal: AbortSignal): Promise<string | null> {
+    const translatorAPI = getTranslatorAPI()
+    if (!translatorAPI || typeof translatorAPI.availability !== 'function') {
+      return null
+    }
+    const createFn = typeof translatorAPI.create === 'function'
+      ? translatorAPI.create.bind(translatorAPI)
+      : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
+    if (!createFn) {
+      return null
+    }
+
+    const zhCandidates = ['zh-Hans', 'zh']
+    let zhCode: string | null = null
+    for (const candidate of zhCandidates) {
+      try {
+        const fwd = await translatorAPI.availability({ sourceLanguage: 'en', targetLanguage: candidate })
+        const rev = await translatorAPI.availability({ sourceLanguage: candidate, targetLanguage: 'en' })
+        if ((fwd === 'available' || fwd === 'readily') && (rev === 'available' || rev === 'readily')) {
+          zhCode = candidate
+          break
+        }
+      }
+      catch {}
+    }
+
+    if (!zhCode || signal.aborted) {
+      return null
+    }
+
+    let fwdInstance: any
+    let revInstance: any
+    try {
+      fwdInstance = await createFn({ sourceLanguage: 'en', targetLanguage: zhCode })
+      if (signal.aborted) {
+        return null
+      }
+      const zhText = await fwdInstance.translate(text, { signal })
+      if (!zhText || signal.aborted) {
+        return null
+      }
+      revInstance = await createFn({ sourceLanguage: zhCode, targetLanguage: 'en' })
+      if (signal.aborted) {
+        return null
+      }
+      const polishedEn = await revInstance.translate(zhText, { signal })
+      return typeof polishedEn === 'string' ? polishedEn : null
+    }
+    catch {
+      return null
+    }
+    finally {
+      fwdInstance?.destroy?.()
+      revInstance?.destroy?.()
+    }
+  }
+
   async function translate(text: string) {
     if (firstTime) {
       firstTime = false
@@ -260,6 +345,7 @@ export const useTranslatorStore = defineStore('translator', () => {
     const start = performance.now()
     if (!text?.trim() || !_sourceLanguage.value || !_targetLanguage.value) {
       isTranslating.value = false
+      grammarResult.value = undefined
       translateResult.value = {
         error: undefined,
         result: '',
@@ -279,6 +365,64 @@ export const useTranslatorStore = defineStore('translator', () => {
     function isOutdated() {
       return controller.signal.aborted
     }
+
+    if (translationMode.value === 'grammar') {
+      try {
+        if (sourceLanguage === 'auto') {
+          if (languageDetectorStatus.value?.instance) {
+            const detected = await languageDetectorStatus.value.instance.detect(text, {
+              signal: controller.signal,
+            }).catch(() => [])
+            if (isOutdated()) {
+              return
+            }
+            const raw = detected[0]?.detectedLanguage
+            sourceLanguage = raw?.startsWith('zh') ? 'zh-Hans' : (raw && raw !== 'und' ? raw : (/[\u4E00-\u9FFF]/.test(text) ? 'zh-Hans' : 'en'))
+          }
+          else {
+            sourceLanguage = /[\u4E00-\u9FFF]/.test(text) ? 'zh-Hans' : 'en'
+          }
+        }
+        _realSourceLanguage.value = sourceLanguage
+
+        const res = await analyzeGrammar(text, {
+          checkGrammar: grammarCheckErrors.value,
+          checkIdiomatic: grammarCheckIdiomatic.value,
+          sourceLanguage,
+          uiLocale: locale.value,
+          signal: controller.signal,
+          backTranslate: t => localBackTranslateEn(t, controller.signal),
+        })
+
+        if (isOutdated()) {
+          return
+        }
+
+        grammarResult.value = res
+        translateResult.value = {
+          error: undefined,
+          result: res.correctedText,
+          duration: performance.now() - start,
+        }
+        isTranslating.value = false
+        return
+      }
+      catch (error) {
+        if (isOutdated()) {
+          return
+        }
+        grammarResult.value = undefined
+        translateResult.value = {
+          error: error as Error,
+          result: '',
+        }
+        isTranslating.value = false
+        return
+      }
+    }
+
+    grammarResult.value = undefined
+
     if (sourceLanguage === 'auto') {
       // 此时需要使用语言检测模型
       if (!languageDetectorStatus.value?.instance) {
@@ -689,8 +833,14 @@ export const useTranslatorStore = defineStore('translator', () => {
     translationMode,
     dictShowPhonetics,
     dictShowExamples,
+    grammarCheckErrors,
+    grammarCheckIdiomatic,
+    toggleGrammarErrors,
+    toggleGrammarIdiomatic,
+    grammarResult,
     resolvedMode,
     isCurrentDictionary,
+    isCurrentGrammar,
     translate,
   }
 })

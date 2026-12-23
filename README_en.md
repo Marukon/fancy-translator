@@ -31,15 +31,16 @@ Fancy Translator is a translation tool that runs **entirely in your browser**. B
 - Supports the older `capabilities()` and the newer `availability()` APIs simultaneously, plus `ai.translator` / `translation.createTranslator` style namespaces.
 - All instance creation, capability probing and destruction calls are **defensively guarded** so third-party Edge/Chrome versions will not crash the page.
 
-### 2. Three work modes
+### 2. Four work modes
 
 | Mode | Trigger condition | Behavior |
 | --- | --- | --- |
 | **Auto** | Default | Applies to English only: English words/short phrases go to dictionary analysis; English sentences/paragraphs and Chinese/other languages go straight to full-text translation |
 | **Translate** | Manual | Always full-text translation, dictionary formatting is never used |
 | **Dictionary** | Manual | Always dictionary parsing, even for long text |
+| **Grammar** | Manual | 100% offline grammar correction and/or idiomatic polishing (independently toggleable) with clean corrected output, inline diff, and detailed explanations |
 
-Switching modes or toggling dictionary options **re-runs the translation** on the current input immediately, with no need to retype.
+Switching modes, toggling grammar dimensions, or changing dictionary options **re-runs analysis** on the current input immediately, with no need to retype.
 
 ### 3. Dictionary mode
 

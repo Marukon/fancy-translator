@@ -29,6 +29,19 @@
   --border-target: color-mix(in oklab, var(--target-accent) 22%, rgba(28, 25, 23, 0.12));
   --shadow-target: 0 10px 28px -14px rgba(15, 118, 110, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 
+  /* Semantic tokens: Grammar correction & Idiomatic polish */
+  --grammar-err-accent: #b91c1c;
+  --grammar-err-soft: color-mix(in oklab, var(--grammar-err-accent) 11%, transparent);
+  --grammar-err-border: color-mix(in oklab, var(--grammar-err-accent) 30%, transparent);
+
+  --grammar-fix-accent: #15803d;
+  --grammar-fix-soft: color-mix(in oklab, var(--grammar-fix-accent) 12%, transparent);
+  --grammar-fix-border: color-mix(in oklab, var(--grammar-fix-accent) 30%, transparent);
+
+  --idiom-accent: #b45309;
+  --idiom-soft: color-mix(in oklab, var(--idiom-accent) 12%, transparent);
+  --idiom-border: color-mix(in oklab, var(--idiom-accent) 32%, transparent);
+
   /* Shared UI tokens */
   --surface-popup: rgba(255, 255, 255, 0.94);
   --border-subtle: rgba(28, 25, 23, 0.12);
@@ -63,6 +76,18 @@
   --border-target: color-mix(in oklab, var(--target-accent) 24%, rgba(255, 255, 255, 0.10));
   --shadow-target: 0 12px 30px -14px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(45, 212, 191, 0.08);
 
+  --grammar-err-accent: #f87171;
+  --grammar-err-soft: color-mix(in oklab, var(--grammar-err-accent) 16%, transparent);
+  --grammar-err-border: color-mix(in oklab, var(--grammar-err-accent) 36%, transparent);
+
+  --grammar-fix-accent: #4ade80;
+  --grammar-fix-soft: color-mix(in oklab, var(--grammar-fix-accent) 15%, transparent);
+  --grammar-fix-border: color-mix(in oklab, var(--grammar-fix-accent) 34%, transparent);
+
+  --idiom-accent: #fbbf24;
+  --idiom-soft: color-mix(in oklab, var(--idiom-accent) 15%, transparent);
+  --idiom-border: color-mix(in oklab, var(--idiom-accent) 34%, transparent);
+
   --surface-popup: rgba(30, 31, 35, 0.94);
   --border-subtle: rgba(255, 255, 255, 0.12);
   --scrollbar-thumb: #6b7280;
@@ -78,6 +103,12 @@
     --target-accent: Highlight;
     --target-accent-text: CanvasText;
     --target-accent-border: ButtonBorder;
+    --grammar-err-accent: CanvasText;
+    --grammar-err-border: CanvasText;
+    --grammar-fix-accent: Highlight;
+    --grammar-fix-border: Highlight;
+    --idiom-accent: Highlight;
+    --idiom-border: CanvasText;
     --border-source: CanvasText;
     --border-target: CanvasText;
     --border-source-focus: Highlight;

@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import DouButton from '@/components/base/DouButton.vue'
 import DouProgress from '@/components/base/DouProgress.vue'
 import CopyButton from '@/components/CopyButton.vue'
+import GrammarResult from '@/components/GrammarResult.vue'
 import HistoryDrawer from '@/components/HistoryDrawer.vue'
 import ModeSelect from '@/components/ModeSelect.vue'
 import SourceSelect from '@/components/SourceSelect.vue'
@@ -39,7 +40,13 @@ const {
   languageDetectionList,
   supportMoreLanguages,
   isCurrentDictionary,
+  isCurrentGrammar,
+  grammarCheckErrors,
+  grammarCheckIdiomatic,
+  grammarResult,
 } = storeToRefs(translatorStore)
+
+const { toggleGrammarErrors, toggleGrammarIdiomatic } = translatorStore
 
 const disabledTextarea = computed(() => {
   const _isTranslatorSupported = isTranslatorSupported.value
@@ -145,12 +152,19 @@ async function handlePaste() {
 function handleHistorySelect(item: HistoryItem) {
   sourceText.value = item.sourceText
 }
+
+function handleApplyGrammar(corrected: string) {
+  if (!corrected) {
+    return
+  }
+  sourceText.value = corrected
+}
 </script>
 
 <template>
   <div class="mx-auto mt-2 flex flex-col gap-4 max-w-1280px">
     <div class="h-12px md:h-24px" />
-    <div v-if="!isTranslatorSupported" class="error-container f-ring">
+    <div v-if="!isTranslatorSupported && !isCurrentGrammar" class="error-container f-ring">
       {{ t('browser_not_support') }}
     </div>
     <template v-else>
@@ -185,10 +199,10 @@ function handleHistorySelect(item: HistoryItem) {
             id="source-text-input"
             ref="textarea"
             v-model="sourceText"
-            :disabled="disabledTextarea"
+            :disabled="disabledTextarea && !isCurrentGrammar"
             name="input"
             rows="3"
-            :placeholder="t('input_placeholder')"
+            :placeholder="isCurrentGrammar ? t('grammar_input_placeholder') : t('input_placeholder')"
             class="source-textarea"
             @paste="handlePasteEvent"
           />
@@ -253,7 +267,7 @@ function handleHistorySelect(item: HistoryItem) {
         <div class="panel-connector">
           <div class="connector-top">
             <DouButton
-              v-if="supportMoreLanguages"
+              v-if="supportMoreLanguages && !isCurrentGrammar"
               small
               :title="t('swap_languages')"
               :aria-label="t('swap_languages')"
@@ -294,20 +308,66 @@ function handleHistorySelect(item: HistoryItem) {
           </div>
         </div>
 
-        <!-- 目标语言面板（译文 / 词典输出区） -->
+        <!-- 目标语言面板（译文 / 词典 / 语法改错输出区） -->
         <section
           class="panel-card panel-target"
-          :aria-label="t('target_language_label')"
+          :aria-label="isCurrentGrammar ? t('grammar_analysis') : t('target_language_label')"
         >
           <div class="panel-header panel-header-target">
-            <TargetSelect class="flex-shrink min-w-0" />
+            <!-- 语法模式：展示「语法纠错 / 地道润色」独立双维度开关（可同时或单开） -->
+            <div
+              v-if="isCurrentGrammar"
+              class="grammar-toggle-group"
+              role="group"
+              :aria-label="t('grammar_options_label')"
+            >
+              <button
+                type="button"
+                class="grammar-pill grammar-pill-err"
+                :class="{ active: grammarCheckErrors }"
+                :aria-pressed="grammarCheckErrors"
+                :title="t('grammar_toggle_errors_tip')"
+                @click="toggleGrammarErrors"
+              >
+                <span
+                  :class="grammarCheckErrors ? 'i-mingcute-check-2-line' : 'i-mingcute-alert-line'"
+                  class="text-sm"
+                  aria-hidden="true"
+                />
+                <span>{{ t('grammar_toggle_errors') }}</span>
+              </button>
+              <button
+                type="button"
+                class="grammar-pill grammar-pill-idiom"
+                :class="{ active: grammarCheckIdiomatic }"
+                :aria-pressed="grammarCheckIdiomatic"
+                :title="t('grammar_toggle_idiomatic_tip')"
+                @click="toggleGrammarIdiomatic"
+              >
+                <span
+                  :class="grammarCheckIdiomatic ? 'i-mingcute-check-2-line' : 'i-mingcute-sparkles-line'"
+                  class="text-sm"
+                  aria-hidden="true"
+                />
+                <span>{{ t('grammar_toggle_idiomatic') }}</span>
+              </button>
+            </div>
+            <!-- 翻译/词典模式：展示目标语言选择器 -->
+            <TargetSelect v-else class="flex-shrink min-w-0" />
 
             <div class="ms-auto flex items-center gap-2 flex-shrink-0">
               <h2
                 class="result-mode-badge"
-                :class="{ 'is-dictionary': isCurrentDictionary }"
+                :class="{
+                  'is-dictionary': isCurrentDictionary,
+                  'is-grammar': isCurrentGrammar,
+                }"
               >
-                {{ isCurrentDictionary ? `📖 ${t('dictionary_analysis')}` : t('translate_result') }}
+                {{
+                  isCurrentGrammar
+                    ? `✍️ ${t('grammar_analysis')}`
+                    : (isCurrentDictionary ? `📖 ${t('dictionary_analysis')}` : t('translate_result'))
+                }}
               </h2>
               <div
                 v-if="isTranslating"
@@ -322,89 +382,8 @@ function handleHistorySelect(item: HistoryItem) {
           </div>
 
           <div class="target-body">
-            <div
-              v-if="supportMoreLanguages && languageDetectionList?.length && sourceLanguage === 'auto'"
-              class="status-card flex flex-col gap-2 select-none items-start justify-center"
-            >
-              <h3 class="text-xs font-medium opacity-80">
-                {{ t('language_detection_confidence') }}
-              </h3>
-              <div class="flex overflow-y-auto gap-1.5 min-w-100% w-0 flex-grow">
-                <div
-                  v-for="item in languageDetectionList" :key="item.detectedLanguage"
-                  class="confidence-pill"
-                >
-                  <p class="whitespace-nowrap">
-                    {{ displayName.getLabel(item.detectedLanguage) }}
-                  </p>
-                  <p class="whitespace-nowrap opacity-60">
-                    {{ (item.confidence * 100).toPrecision(4) }}%
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div
-              v-if="!isLanguageDetectorSupported || languageDetectorStatus?.status === 'downloading' || languageDetectorStatus?.status === 'error'"
-              class="status-card flex flex-col gap-2 select-none items-center justify-center"
-            >
-              <template v-if="!isLanguageDetectorSupported">
-                {{ t('browser_not_support_language_detection') }}
-              </template>
-              <template v-else-if="languageDetectorStatus?.status === 'downloading'">
-                <div class="flex flex-col gap-4 items-center">
-                  <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
-                    {{ t('language_detection_model_downloading') }} ({{ ((languageDetectorStatus?.progress || 0) * 100).toFixed(2) }}%)
-                  </div>
-                  <DouProgress :progress="(languageDetectorStatus?.progress || 0) * 100" />
-                </div>
-              </template>
-              <template v-else-if="languageDetectorStatus?.status === 'error'">
-                <div class="flex flex-col gap-4 items-center">
-                  <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
-                    {{ t('language_detection_model_download_failed') }}
-                  </div>
-                  {{ languageDetectorStatus?.error?.message }}
-                </div>
-              </template>
-            </div>
-            <div
-              v-if="translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error'"
-              class="status-card flex flex-col gap-2 select-none items-center justify-center"
-            >
-              <template v-if="translatorStatus?.status === 'downloading'">
-                <div class="flex flex-col gap-4 items-center">
-                  <div>
-                    {{ displayName.getLabel(translatorStatus?.sourceLanguage) }} -> {{
-                      displayName.getLabel(translatorStatus?.targetLanguage)
-                    }}
-                  </div>
-                  <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
-                    {{
-                      translatorStatus?.noNeedToDownload ? t('translator_model_loading') : t('translator_model_downloading') }}
-                    <template v-if="!translatorStatus?.noNeedToDownload">
-                      ({{ ((translatorStatus?.progress || 0) * 100).toFixed(2) }}%)
-                    </template>
-                  </div>
-                  <DouProgress
-                    v-if="!translatorStatus?.noNeedToDownload"
-                    :progress="(translatorStatus?.progress || 0) * 100"
-                  />
-                </div>
-              </template>
-              <template v-else-if="translatorStatus?.status === 'error'">
-                <div class="flex flex-col gap-4 items-center">
-                  <div class="flex gap-2 items-center">
-                    <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
-                    {{ t('translator_model_download_failed') }}
-                  </div>
-                  {{ translatorStatus?.error?.message }}
-                </div>
-              </template>
-            </div>
-            <template v-else>
+            <!-- 语法改错模式：三段式结构化结果（纯本地离线，不阻塞于翻译模型状态） -->
+            <template v-if="isCurrentGrammar">
               <div
                 v-if="translateResult?.error"
                 role="alert"
@@ -412,31 +391,135 @@ function handleHistorySelect(item: HistoryItem) {
               >
                 {{ translateResult?.error?.message }}
               </div>
-              <template v-else>
-                <!-- 词典模式下支持渲染结构化 Markdown -->
-                <div
-                  v-if="isCurrentDictionary"
-                  class="markdown-output text-base leading-relaxed select-text flex-grow"
-                  v-html="renderedMarkdown || '...'"
-                />
-                <!-- 普通翻译模式下保留原生纯文本排版 -->
-                <div
-                  v-else
-                  class="target-plain-output whitespace-pre-wrap text-justify select-text flex-grow"
-                  :class="{ 'is-placeholder': !replacedTranslationResult }"
-                >
-                  {{ replacedTranslationResult || '...' }}
+              <GrammarResult
+                v-else
+                :result="grammarResult"
+                :check-grammar="grammarCheckErrors"
+                :check-idiomatic="grammarCheckIdiomatic"
+                @apply="handleApplyGrammar"
+              />
+            </template>
+
+            <template v-else>
+              <div
+                v-if="supportMoreLanguages && languageDetectionList?.length && sourceLanguage === 'auto'"
+                class="status-card flex flex-col gap-2 select-none items-start justify-center"
+              >
+                <h3 class="text-xs font-medium opacity-80">
+                  {{ t('language_detection_confidence') }}
+                </h3>
+                <div class="flex overflow-y-auto gap-1.5 min-w-100% w-0 flex-grow">
+                  <div
+                    v-for="item in languageDetectionList" :key="item.detectedLanguage"
+                    class="confidence-pill"
+                  >
+                    <p class="whitespace-nowrap">
+                      {{ displayName.getLabel(item.detectedLanguage) }}
+                    </p>
+                    <p class="whitespace-nowrap opacity-60">
+                      {{ (item.confidence * 100).toPrecision(4) }}%
+                    </p>
+                  </div>
                 </div>
+              </div>
+              <div
+                v-if="!isLanguageDetectorSupported || languageDetectorStatus?.status === 'downloading' || languageDetectorStatus?.status === 'error'"
+                class="status-card flex flex-col gap-2 select-none items-center justify-center"
+              >
+                <template v-if="!isLanguageDetectorSupported">
+                  {{ t('browser_not_support_language_detection') }}
+                </template>
+                <template v-else-if="languageDetectorStatus?.status === 'downloading'">
+                  <div class="flex flex-col gap-4 items-center">
+                    <div class="flex gap-2 items-center">
+                      <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
+                      {{ t('language_detection_model_downloading') }} ({{ ((languageDetectorStatus?.progress || 0) * 100).toFixed(2) }}%)
+                    </div>
+                    <DouProgress :progress="(languageDetectorStatus?.progress || 0) * 100" />
+                  </div>
+                </template>
+                <template v-else-if="languageDetectorStatus?.status === 'error'">
+                  <div class="flex flex-col gap-4 items-center">
+                    <div class="flex gap-2 items-center">
+                      <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
+                      {{ t('language_detection_model_download_failed') }}
+                    </div>
+                    {{ languageDetectorStatus?.error?.message }}
+                  </div>
+                </template>
+              </div>
+              <div
+                v-if="translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error'"
+                class="status-card flex flex-col gap-2 select-none items-center justify-center"
+              >
+                <template v-if="translatorStatus?.status === 'downloading'">
+                  <div class="flex flex-col gap-4 items-center">
+                    <div>
+                      {{ displayName.getLabel(translatorStatus?.sourceLanguage) }} -> {{
+                        displayName.getLabel(translatorStatus?.targetLanguage)
+                      }}
+                    </div>
+                    <div class="flex gap-2 items-center">
+                      <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
+                      {{
+                        translatorStatus?.noNeedToDownload ? t('translator_model_loading') : t('translator_model_downloading') }}
+                      <template v-if="!translatorStatus?.noNeedToDownload">
+                        ({{ ((translatorStatus?.progress || 0) * 100).toFixed(2) }}%)
+                      </template>
+                    </div>
+                    <DouProgress
+                      v-if="!translatorStatus?.noNeedToDownload"
+                      :progress="(translatorStatus?.progress || 0) * 100"
+                    />
+                  </div>
+                </template>
+                <template v-else-if="translatorStatus?.status === 'error'">
+                  <div class="flex flex-col gap-4 items-center">
+                    <div class="flex gap-2 items-center">
+                      <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
+                      {{ t('translator_model_download_failed') }}
+                    </div>
+                    {{ translatorStatus?.error?.message }}
+                  </div>
+                </template>
+              </div>
+              <template v-else>
+                <div
+                  v-if="translateResult?.error"
+                  role="alert"
+                  class="text-red-700 p-3 rounded-xl bg-red-600/10 dark:text-red-400 lh-[normal] text-base"
+                >
+                  {{ translateResult?.error?.message }}
+                </div>
+                <template v-else>
+                  <!-- 词典模式下支持渲染结构化 Markdown -->
+                  <div
+                    v-if="isCurrentDictionary"
+                    class="markdown-output text-base leading-relaxed select-text flex-grow"
+                    v-html="renderedMarkdown || '...'"
+                  />
+                  <!-- 普通翻译模式下保留原生纯文本排版 -->
+                  <div
+                    v-else
+                    class="target-plain-output whitespace-pre-wrap text-justify select-text flex-grow"
+                    :class="{ 'is-placeholder': !replacedTranslationResult }"
+                  >
+                    {{ replacedTranslationResult || '...' }}
+                  </div>
+                </template>
               </template>
             </template>
           </div>
 
           <div
-            v-if="!(translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error') && !translateResult?.error"
+            v-if="(isCurrentGrammar || !(translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error')) && !translateResult?.error"
             class="panel-footer panel-footer-end"
           >
             <div class="flex items-center gap-2">
-              <SpeechButton :text="replacedTranslationResult" :lang="realTargetLanguage" />
+              <SpeechButton
+                :text="replacedTranslationResult"
+                :lang="isCurrentGrammar ? realSourceLanguage : realTargetLanguage"
+              />
               <CopyButton :text="replacedTranslationResult" />
             </div>
           </div>
@@ -633,12 +716,68 @@ function handleHistorySelect(item: HistoryItem) {
   }
 }
 
+.grammar-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.grammar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-block-size: 34px;
+  padding-inline: 0.65rem;
+  padding-block: 0.25rem;
+  border-radius: 0.625rem;
+  corner-shape: squircle;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid var(--border-subtle);
+  background-color: transparent;
+  opacity: 0.65;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+
+  &:hover {
+    opacity: 0.95;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
+  &.active {
+    opacity: 1;
+  }
+
+  &.grammar-pill-err.active {
+    background-color: var(--grammar-err-soft);
+    border-color: var(--grammar-err-border);
+    color: var(--grammar-err-accent);
+  }
+
+  &.grammar-pill-idiom.active {
+    background-color: var(--idiom-soft);
+    border-color: var(--idiom-border);
+    color: var(--idiom-accent);
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: 40px;
+  }
+}
+
 .result-mode-badge {
   --uno: select-none text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap;
   background-color: color-mix(in oklab, currentColor 8%, transparent);
   opacity: 0.78;
 
-  &.is-dictionary {
+  &.is-dictionary,
+  &.is-grammar {
     opacity: 1;
     background-color: var(--target-accent-soft);
     color: var(--target-accent-text);
@@ -694,7 +833,8 @@ function handleHistorySelect(item: HistoryItem) {
   }
 
   .flow-indicator,
-  .result-mode-badge {
+  .result-mode-badge,
+  .grammar-pill {
     border: 1px solid CanvasText;
   }
 }
