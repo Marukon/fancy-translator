@@ -42,6 +42,29 @@
   --idiom-soft: color-mix(in oklab, var(--idiom-accent) 12%, transparent);
   --idiom-border: color-mix(in oklab, var(--idiom-accent) 32%, transparent);
 
+  /* Semantic tokens: Sticky-note grammar explanation popover */
+  --sticky-ink: #3f341b;
+  --sticky-bg-start: #fffef2;
+  --sticky-bg-mid: #fef7ce;
+  --sticky-bg-end: #fdeea8;
+  --sticky-line: rgba(161, 130, 56, 0.08);
+  --sticky-border: rgba(202, 162, 64, 0.48);
+  --sticky-shadow:
+    0 18px 34px -12px rgba(71, 52, 10, 0.28),
+    0 6px 14px -6px rgba(71, 52, 10, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --sticky-fold-1: rgba(217, 178, 76, 0.36);
+  --sticky-fold-2: rgba(217, 178, 76, 0.14);
+  --sticky-band-grammar: #f9d7d1;
+  --sticky-band-idiomatic: #fce3a6;
+  --sticky-diff-bg: rgba(255, 255, 255, 0.64);
+  --sticky-diff-border: rgba(180, 138, 42, 0.35);
+  --sticky-btn-bg: rgba(255, 255, 255, 0.5);
+  --sticky-btn-hover: rgba(255, 255, 255, 0.86);
+  --sticky-btn-border: rgba(161, 130, 56, 0.3);
+  --sticky-divider: rgba(161, 130, 56, 0.28);
+  --sticky-close-hover: rgba(120, 88, 20, 0.12);
+
   /* Shared UI tokens */
   --surface-popup: rgba(255, 255, 255, 0.94);
   --border-subtle: rgba(28, 25, 23, 0.12);
@@ -87,6 +110,29 @@
   --idiom-accent: #fbbf24;
   --idiom-soft: color-mix(in oklab, var(--idiom-accent) 15%, transparent);
   --idiom-border: color-mix(in oklab, var(--idiom-accent) 34%, transparent);
+
+  /* Dark stationery sticky-note palette */
+  --sticky-ink: #f5ebd1;
+  --sticky-bg-start: #352e20;
+  --sticky-bg-mid: #2c2519;
+  --sticky-bg-end: #241e13;
+  --sticky-line: rgba(251, 191, 36, 0.07);
+  --sticky-border: rgba(251, 191, 36, 0.34);
+  --sticky-shadow:
+    0 20px 40px -12px rgba(0, 0, 0, 0.68),
+    0 8px 18px -6px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 241, 194, 0.12);
+  --sticky-fold-1: rgba(251, 191, 36, 0.26);
+  --sticky-fold-2: rgba(251, 191, 36, 0.08);
+  --sticky-band-grammar: #54312d;
+  --sticky-band-idiomatic: #52401f;
+  --sticky-diff-bg: rgba(14, 12, 8, 0.48);
+  --sticky-diff-border: rgba(251, 191, 36, 0.28);
+  --sticky-btn-bg: rgba(255, 255, 255, 0.07);
+  --sticky-btn-hover: rgba(255, 255, 255, 0.16);
+  --sticky-btn-border: rgba(251, 191, 36, 0.26);
+  --sticky-divider: rgba(251, 191, 36, 0.22);
+  --sticky-close-hover: rgba(255, 255, 255, 0.14);
 
   --surface-popup: rgba(30, 31, 35, 0.94);
   --border-subtle: rgba(255, 255, 255, 0.12);

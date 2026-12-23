@@ -4,22 +4,26 @@ import LangSwitcher from './components/LangSwitcher.vue'
 import Logo from './components/logo.vue'
 import ReloadPrompt from './components/ReloadPrompt.vue'
 import SettingsModal from './components/SettingsModal.vue'
+import WorkspaceTabs from './components/WorkspaceTabs.vue'
 import { useDarkMode } from './composables/useDarkMode'
 
 useDarkMode()
 </script>
 
 <template>
-  <header class="select-none flex justify-between items-center">
-    <h1 class="text-xl md:text-3xl text-dark-500/80 dark:text-light-50/80 flex items-center gap-0.5em">
-      <div
-        class="p-1.5 rounded-lg ring-1 text-current ring-dark-500/20 dark:ring-light-300/20 bg-white/30 dark:bg-dark-700/30 backdrop-blur-md shadow-xl shadow-dark-500/8 dark:shadow-light-500/8"
-      >
-        <Logo :stroke-width="1.25" class="text-0.875em" />
-      </div>
-      布布翻译
-    </h1>
-    <div class="flex gap-2 items-center">
+  <header class="select-none flex flex-wrap justify-between items-center gap-3">
+    <div class="flex items-center gap-3 md:gap-4 flex-wrap">
+      <h1 class="text-xl md:text-3xl text-dark-500/80 dark:text-light-50/80 flex items-center gap-0.5em whitespace-nowrap">
+        <div
+          class="p-1.5 rounded-lg ring-1 text-current ring-dark-500/20 dark:ring-light-300/20 bg-white/30 dark:bg-dark-700/30 backdrop-blur-md shadow-xl shadow-dark-500/8 dark:shadow-light-500/8"
+        >
+          <Logo :stroke-width="1.25" class="text-0.875em" />
+        </div>
+        布布翻译
+      </h1>
+      <WorkspaceTabs />
+    </div>
+    <div class="flex gap-2 items-center ms-auto">
       <SettingsModal />
       <ColorModeSwitcher />
       <LangSwitcher />

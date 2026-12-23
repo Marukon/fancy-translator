@@ -21,6 +21,7 @@ export interface DiffSegment {
   type: 'equal' | 'delete' | 'insert'
   text: string
   category?: GrammarIssueCategory
+  issueId?: string
 }
 
 export type GrammarEngineType = 'browser-ai' | 'proofreader' | 'local-rules' | 'local-rules+backtranslate'
@@ -260,6 +261,48 @@ const COMMON_SPELLING_MAP: Record<string, string> = {
   couldnt: 'couldn\'t',
   im: 'I\'m',
   ive: 'I\'ve',
+  adress: 'address',
+  arguement: 'argument',
+  calender: 'calendar',
+  commitee: 'committee',
+  concious: 'conscious',
+  embarass: 'embarrass',
+  existance: 'existence',
+  foriegn: 'foreign',
+  grammer: 'grammar',
+  independant: 'independent',
+  knowlege: 'knowledge',
+  maintainance: 'maintenance',
+  noticable: 'noticeable',
+  occassion: 'occasion',
+  persistant: 'persistent',
+  posession: 'possession',
+  priviledge: 'privilege',
+  profesional: 'professional',
+  realy: 'really',
+  recomend: 'recommend',
+  refered: 'referred',
+  relevent: 'relevant',
+  sucess: 'success',
+  sucessful: 'successful',
+  surprize: 'surprise',
+  truely: 'truly',
+  wierd: 'weird',
+  wether: 'whether',
+  langauge: 'language',
+  sentance: 'sentence',
+  diffrent: 'different',
+  importent: 'important',
+  intresting: 'interesting',
+  experiance: 'experience',
+  chalenge: 'challenge',
+  oppertunity: 'opportunity',
+  developement: 'development',
+  finaly: 'finally',
+  usally: 'usually',
+  actualy: 'actually',
+  probaly: 'probably',
+  basicaly: 'basically',
 }
 
 const UNCOUNTABLE_PLURAL_MAP: Record<string, string> = {
@@ -318,11 +361,13 @@ function toGerund(verb: string): string {
   return `${verb}ing`
 }
 
+const COMMON_SPELLING_REGEX = new RegExp(`\\b(${Object.keys(COMMON_SPELLING_MAP).join('|')})\\b`, 'gi')
+
 const ENGLISH_GRAMMAR_RULES: LocalRule[] = [
   {
     id: 'common-spelling',
     category: 'grammar',
-    pattern: /\b(alot|definately|recieve|seperate|occured|untill|wich|becuase|teh|thier|freind|goverment|enviroment|accomodate|occurence|neccessary|tommorow|beleive|acheive|writting|runing|stoped|planed|begining|dont|doesnt|didnt|cant|wont|isnt|arent|wasnt|werent|havent|hasnt|shouldnt|wouldnt|couldnt|im|ive)\b/gi,
+    pattern: COMMON_SPELLING_REGEX,
     replace: (match) => {
       const fixed = COMMON_SPELLING_MAP[match[1].toLowerCase()]
       if (!fixed) {
@@ -942,6 +987,278 @@ const ENGLISH_GRAMMAR_RULES: LocalRule[] = [
     }),
   },
   {
+    id: 'confusable-your-youre',
+    category: 'grammar',
+    pattern: /\b(your)\s+(welcome|right|wrong|amazing|awesome|great|kind|doing|going|working|looking|ready|sure|late|early|here|there|not)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'you\'re')} ${match[2]}`,
+      reasonZh: `此处表示“你是/你正……”，应使用缩写「you're」（you are），而非物主代词「your」。`,
+      reasonEn: `Use the contraction "you're" (you are) instead of possessive "your".`,
+    }),
+  },
+  {
+    id: 'confusable-their-there',
+    category: 'grammar',
+    pattern: /\b(their)\s+(is|are|was|were|will be|has been|have been)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'there')} ${match[2]}`,
+      reasonZh: `存在句应使用「there ${match[2]}」，而非物主代词「their」。`,
+      reasonEn: `Use existential "there ${match[2]}" instead of possessive "their".`,
+    }),
+  },
+  {
+    id: 'confusable-there-their',
+    category: 'grammar',
+    pattern: /\b(there)\s+(own|best|abilities|lives|work|house|car|children|parents|friends|efforts|goals|dreams|mistakes)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'their')} ${match[2]}`,
+      reasonZh: `修饰名词「${match[2]}」表示“他们的”，应使用物主代词「their」而非「there」。`,
+      reasonEn: `Use possessive "their ${match[2]}" instead of "there".`,
+    }),
+  },
+  {
+    id: 'confusable-its-contraction',
+    category: 'grammar',
+    pattern: /\b(its)\s+(a|an|very|really|so|too|not|been|going|time|important|hard|easy|good|great|true|clear|obvious|possible|impossible|necessary)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'it\'s')} ${match[2]}`,
+      reasonZh: `此处表示“它是/它已经”，应使用缩写「it's」（it is / it has），而非物主代词「its」。`,
+      reasonEn: `Use the contraction "it's" (it is / it has) instead of possessive "its".`,
+    }),
+  },
+  {
+    id: 'confusable-its-possessive',
+    category: 'grammar',
+    pattern: /\b(it's)\s+(own|value|meaning|purpose|impact|effect|benefits|advantages|disadvantages|limitations|quality|size|color|colour|name|way)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'its')} ${match[2]}`,
+      reasonZh: `表示“它的……”时应使用物主代词「its」（不带撇号），而非「it's」。`,
+      reasonEn: `Use possessive "its" (no apostrophe) instead of "it's".`,
+    }),
+  },
+  {
+    id: 'confusable-then-than',
+    category: 'grammar',
+    pattern: /\b(better|worse|more|less|bigger|smaller|faster|slower|higher|lower|easier|harder|older|younger|longer|shorter|stronger|weaker|greater|rather|other)\s+then\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} than`,
+      reasonZh: `比较结构「${match[1]} than」应使用连词「than」，而非表示时间的「then」。`,
+      reasonEn: `Use comparative conjunction "than" after "${match[1]}", not "then".`,
+    }),
+  },
+  {
+    id: 'modal-of-to-have',
+    category: 'grammar',
+    pattern: /\b(should|could|would|must|might)\s+of\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} have`,
+      reasonZh: `情态动词完成式应写作「${match[1]} have」，「${match[1]} of」是口语听写误写。`,
+      reasonEn: `Use "${match[1]} have" instead of "${match[1]} of".`,
+    }),
+  },
+  {
+    id: 'confusable-loose-lose',
+    category: 'grammar',
+    pattern: /\b(never|don't|do not|didn't|did not|won't|will not|can't|cannot|not to|to|might|may|will|could)\s+loose\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} lose`,
+      reasonZh: '表示“失去/输掉”的动词拼写为「lose」，「loose」是形容词“松散的”。',
+      reasonEn: 'Use the verb "lose" (misplace/forfeit) instead of adjective "loose".',
+    }),
+  },
+  {
+    id: 'confusable-effect-affect',
+    category: 'grammar',
+    pattern: /\b(will|would|can|could|may|might|should|to|directly|negatively|positively|greatly)\s+effect\s+(the|our|your|my|their|his|her|us|me|them|people|life|health|work|results|performance)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} affect ${match[2]}`,
+      reasonZh: '此处作动词表示“影响”，应使用「affect」而非名词「effect」。',
+      reasonEn: 'Use the verb "affect" (to influence) instead of the noun "effect".',
+    }),
+  },
+  {
+    id: 'confusable-advise-advice',
+    category: 'grammar',
+    pattern: /\b(good|great|useful|helpful|some|my|your|his|her|their|piece of|give\s+(?:me|you|him|her|us|them))\s+advise\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} advice`,
+      reasonZh: '此处需要名词“建议”，应拼写为「advice」（c）；「advise」（s）是动词。',
+      reasonEn: 'Use the noun "advice" (with a c) instead of the verb "advise".',
+    }),
+  },
+  {
+    id: 'verb-missing-to',
+    category: 'grammar',
+    pattern: /\b(want|wants|wanted|decide|decides|decided|hope|hopes|hoped|plan|plans|planned|promise|promises|promised|refuse|refuses|refused|expect|expects|expected|manage|manages|managed|fail|fails|failed|offer|offers|offered|agree|agrees|agreed|afford|pretend|pretends|pretended)\s+(go|come|stay|learn|study|eat|sleep|live|speak|write|read|buy|know|see|meet|find|make|take|do|get|give|become|achieve|improve|explore|appreciate|believe|try|travel|build|grow|leave|tell|ask|hear|say|feel|think|understand|remember|forget|keep|lose|win)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} to ${match[2]}`,
+      reasonZh: `动词「${match[1]}」后接另一个动词作宾语时需加不定式标记 to（${match[1]} to ${match[2]}）。`,
+      reasonEn: `"${match[1]}" requires "to" before the following verb ("${match[1]} to ${match[2]}").`,
+    }),
+  },
+  {
+    id: 'causative-extra-to',
+    category: 'grammar',
+    pattern: /\b(make|makes|made|let|lets)\s+(me|him|her|us|them|you|it)\s+to\s+([a-z]+)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} ${match[2]} ${match[3]}`,
+      reasonZh: `使役动词「${match[1]} + 宾语」后接不带 to 的动词原形（${match[1]} ${match[2]} ${match[3]}）。`,
+      reasonEn: `Causative "${match[1]}" takes a bare infinitive without "to" ("${match[1]} ${match[2]} ${match[3]}").`,
+    }),
+  },
+  {
+    id: 'preposition-requires-gerund',
+    category: 'grammar',
+    pattern: /\b(without|instead of|by|good at|bad at|interested in|tired of|afraid of|capable of|responsible for|thank you for|thanks for|apologize for|succeed in|insist on|give up|gave up|end up|ended up|keep on|kept on)\s+(say|tell|ask|think|know|learn|work|study|read|write|speak|listen|wait|come|go|try|make|take|do|give|get|use|eat|live|run|walk|play|watch|share|buy|find|stay|leave|look|check)\b/gi,
+    replace: (match) => {
+      const gerund = toGerund(match[2])
+      return {
+        replacement: `${match[1]} ${gerund}`,
+        reasonZh: `介词短语「${match[1]}」后接动词时必须使用动名词形式「${gerund}」。`,
+        reasonEn: `After preposition "${match[1]}", use the gerund "${gerund}" instead of "${match[2]}".`,
+      }
+    },
+  },
+  {
+    id: 'passive-wrong-participle',
+    category: 'grammar',
+    pattern: /\b(is|are|was|were|been|being|get|gets|got)\s+(wrote|spoke|took|gave|saw|ate|broke|chose|drove|fell|flew|forgot|grew|hid|knew|rode|shook|stole|threw|woke|wore|did|began|drank|swam)\b/gi,
+    replace: (match) => {
+      const pp = PAST_TO_PARTICIPLE[match[2].toLowerCase()]
+      if (!pp) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${pp}`,
+        reasonZh: `被动语态「${match[1]} + 过去分词」应使用「${pp}」，而非过去式「${match[2]}」。`,
+        reasonEn: `Passive voice requires past participle "${pp}" after "${match[1]}", not "${match[2]}".`,
+      }
+    },
+  },
+  {
+    id: 'used-to-gerund',
+    category: 'grammar',
+    pattern: /\b(used to)\s+(going|living|working|eating|playing|studying|reading|writing|watching|making|taking|doing|running|walking|speaking|sleeping)\b/gi,
+    replace: (match, fullText) => {
+      const before = fullText.slice(Math.max(0, match.index - 20), match.index)
+      if (/\b(?:am|is|are|was|were|be|been|get|gets|got|getting|become|became)\s+$/i.test(before)) {
+        return null
+      }
+      const gerund = match[2].toLowerCase()
+      const baseEntry = Object.entries(GERUND_MAP).find(([, g]) => g === gerund)
+      if (!baseEntry) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${baseEntry[0]}`,
+        reasonZh: `表示“过去常常做某事”用「used to + 动词原形」（used to ${baseEntry[0]}）；若表示“习惯于”，前面需加 be/get。`,
+        reasonEn: `Use "used to ${baseEntry[0]}" for past habits (or add "be/get" before "used to ${match[2]}").`,
+      }
+    },
+  },
+  {
+    id: 'double-negative',
+    category: 'grammar',
+    pattern: /\b(don't|doesn't|didn't|can't|couldn't|won't|haven't|hasn't|hadn't|never)\s+(know|have|do|see|find|say|hear|want|need|buy|get|eat)\s+(nothing|nobody|nowhere)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = {
+        nothing: 'anything',
+        nobody: 'anybody',
+        nowhere: 'anywhere',
+      }
+      const fixed = map[match[3].toLowerCase()]
+      if (!fixed) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${match[2]} ${fixed}`,
+        reasonZh: `避免双重否定：「${match[1]}」后应使用「${fixed}」而非「${match[3]}」。`,
+        reasonEn: `Avoid double negative; use "${fixed}" instead of "${match[3]}" after "${match[1]}".`,
+      }
+    },
+  },
+  {
+    id: 'between-you-and-i',
+    category: 'grammar',
+    pattern: /\b(between|for|with|to|from)\s+you\s+and\s+I\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} you and me`,
+      reasonZh: `介词「${match[1]}」后的代词应使用宾格「me」（${match[1]} you and me），而非主格「I」。`,
+      reasonEn: `Use object pronoun "me" after preposition "${match[1]}" ("${match[1]} you and me").`,
+    }),
+  },
+  {
+    id: 'a-an-plural-noun',
+    category: 'grammar',
+    pattern: /\b(a|an)\s+(books|students|friends|things|days|years|problems|questions|ideas|ways|steps|challenges|moments|changes|apples|cars|houses|children|men|women)\b/gi,
+    replace: (match) => {
+      const plural = match[2].toLowerCase()
+      const irregular: Record<string, string> = { children: 'child', men: 'man', women: 'woman' }
+      const singular = irregular[plural] || match[2].slice(0, -1)
+      return {
+        replacement: `${match[1]} ${preserveCase(match[2], singular)}`,
+        reasonZh: `不定冠词「${match[1]}」后只能接可数名词单数「${singular}」，不能接复数「${match[2]}」。`,
+        reasonEn: `Indefinite article "${match[1]}" takes a singular noun ("${singular}"), not "${match[2]}".`,
+      }
+    },
+  },
+  {
+    id: 'number-singular-noun',
+    category: 'grammar',
+    pattern: /\b(two|three|four|five|six|seven|eight|nine|ten)\s+(day|year|month|week|hour|minute|second|book|friend|student|person|thing|problem|question|idea|way|step|challenge|moment|change|apple|car|house|child|man|woman)\b(?!\s+(?:trip|plan|course|event|meeting|period|old|long|ago))/gi,
+    replace: (match) => {
+      const noun = match[2]
+      const lower = noun.toLowerCase()
+      const irregular: Record<string, string> = { person: 'people', child: 'children', man: 'men', woman: 'women' }
+      const plural = irregular[lower] || `${noun}s`
+      return {
+        replacement: `${match[1]} ${preserveCase(noun, plural)}`,
+        reasonZh: `数词「${match[1]}」大于 1，后面可数名词应使用复数形式「${plural}」。`,
+        reasonEn: `After "${match[1]}", use the plural noun "${plural}".`,
+      }
+    },
+  },
+  {
+    id: 'too-much-adjective',
+    category: 'grammar',
+    pattern: /\b(too much)\s+(good|bad|big|small|fast|slow|hard|easy|tired|busy|happy|sad|hot|cold|expensive|cheap|difficult|important|long|short|late|early|high|low)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'much too')} ${match[2]}`,
+      reasonZh: `修饰形容词「${match[2]}」不能用「too much」（用于修饰不可数名词），应改为「much too ${match[2]}」或「far too ${match[2]}」。`,
+      reasonEn: `Use "much too ${match[2]}" (or "far too ${match[2]}") before an adjective, not "too much".`,
+    }),
+  },
+  {
+    id: 'most-of-bare-plural',
+    category: 'grammar',
+    pattern: /\b(most)\s+of\s+(people|students|friends|things|children|users|developers|teachers)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} ${match[2]}`,
+      reasonZh: `泛指“大多数……”直接说「most ${match[2]}」；仅在后面带 the/my/these 等限定词时才用 most of the ...。`,
+      reasonEn: `Say "most ${match[2]}" directly (use "most of" only before a determiner like "the/my/these").`,
+    }),
+  },
+  {
+    id: 'had-better-why-not-to',
+    category: 'grammar',
+    pattern: /\b(had better|why not|let's)\s+to\s+([a-z]+)\b/gi,
+    replace: match => ({
+      replacement: `${match[1]} ${match[2]}`,
+      reasonZh: `「${match[1]}」后直接接动词原形，不需要加 to。`,
+      reasonEn: `"${match[1]}" is followed directly by the base verb without "to".`,
+    }),
+  },
+  {
+    id: 'missing-space-after-punct',
+    category: 'grammar',
+    pattern: /([,;!?])([a-z])/gi,
+    replace: match => ({
+      replacement: `${match[1]} ${match[2]}`,
+      reasonZh: `英文标点「${match[1]}」之后应保留一个空格。`,
+      reasonEn: `Add a space after punctuation "${match[1]}".`,
+    }),
+  },
+  {
     id: 'lowercase-pronoun-i',
     category: 'grammar',
     pattern: /(^|[\s([{"'])i(?=[\s,.;:!?)\]}"']|$)/g,
@@ -1337,7 +1654,91 @@ function tokenizeForDiff(text: string): string[] {
 }
 
 /**
- * 基于 LCS 的本地词级 Diff 算法（零依赖，纯本地执行）
+ * 按句切分（保留句末标点与空白），用于超长段落的二级 JS Diff 对齐
+ */
+function splitIntoSentences(text: string): string[] {
+  return text.match(/[^.!?。！？\n]+(?:[.!?。！？]+|\n+)?|\n+/g) || [text]
+}
+
+/**
+ * 核心词元数组 LCS Diff（纯 JS 计算）
+ */
+function diffTokenArrays(a: string[], b: string[]): DiffSegment[] {
+  const n = a.length
+  const m = b.length
+  if (n === 0 && m === 0) {
+    return []
+  }
+  if (n === 0) {
+    return [{ type: 'insert', text: b.join('') }]
+  }
+  if (m === 0) {
+    return [{ type: 'delete', text: a.join('') }]
+  }
+
+  const dp: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      if (a[i] === b[j]) {
+        dp[i][j] = dp[i + 1][j + 1] + 1
+      }
+      else {
+        dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1]
+      }
+    }
+  }
+
+  const segments: DiffSegment[] = []
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      segments.push({ type: 'equal', text: a[i] })
+      i++
+      j++
+    }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      segments.push({ type: 'delete', text: a[i] })
+      i++
+    }
+    else {
+      segments.push({ type: 'insert', text: b[j] })
+      j++
+    }
+  }
+  while (i < n) {
+    segments.push({ type: 'delete', text: a[i] })
+    i++
+  }
+  while (j < m) {
+    segments.push({ type: 'insert', text: b[j] })
+    j++
+  }
+  return segments
+}
+
+/**
+ * 合并相邻同类型 Diff 片段
+ */
+function mergeDiffSegments(rawSegments: DiffSegment[]): DiffSegment[] {
+  const merged: DiffSegment[] = []
+  for (const seg of rawSegments) {
+    if (!seg.text) {
+      continue
+    }
+    const prev = merged[merged.length - 1]
+    if (prev && prev.type === seg.type && prev.category === seg.category && prev.issueId === seg.issueId) {
+      prev.text += seg.text
+    }
+    else {
+      merged.push({ ...seg })
+    }
+  }
+  return merged
+}
+
+/**
+ * 基于两级（句级 + 词级）LCS 的纯本地 JS Diff 算法（零依赖，绝不把未变动原文整体划删除线）
  */
 export function computeWordDiff(
   original: string,
@@ -1350,71 +1751,42 @@ export function computeWordDiff(
 
   const a = tokenizeForDiff(original)
   const b = tokenizeForDiff(corrected)
-  const n = a.length
-  const m = b.length
+  let rawSegments: DiffSegment[] = []
 
-  // 超长文本保护（避免 O(n*m) 内存膨胀），超过 450 token 降级为按句对比
-  if (n * m > 200_000) {
-    return [
-      { type: 'delete', text: original, category: issues[0]?.category || 'grammar' },
-      { type: 'insert', text: corrected, category: issues[0]?.category || 'grammar' },
-    ]
+  if (a.length * b.length <= 250_000) {
+    rawSegments = diffTokenArrays(a, b)
   }
+  else {
+    // 超长文本先按句对齐，再对每个差异句做词级 LCS Diff，保证未改动词绝不画删除线
+    const sentsA = splitIntoSentences(original)
+    const sentsB = splitIntoSentences(corrected)
+    const sentDiff = diffTokenArrays(sentsA, sentsB)
 
-  const dp: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
-
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      if (a[i] === b[j]) {
-        dp[i][j] = dp[i + 1][j + 1] + 1
+    let idx = 0
+    while (idx < sentDiff.length) {
+      const cur = sentDiff[idx]
+      const next = sentDiff[idx + 1]
+      if (cur.type === 'delete' && next?.type === 'insert') {
+        const subA = tokenizeForDiff(cur.text)
+        const subB = tokenizeForDiff(next.text)
+        if (subA.length * subB.length <= 250_000) {
+          rawSegments.push(...diffTokenArrays(subA, subB))
+        }
+        else {
+          rawSegments.push(cur, next)
+        }
+        idx += 2
       }
       else {
-        dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1]
+        rawSegments.push(cur)
+        idx++
       }
     }
   }
 
-  const rawSegments: DiffSegment[] = []
-  let i = 0
-  let j = 0
+  const merged = mergeDiffSegments(rawSegments)
 
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      rawSegments.push({ type: 'equal', text: a[i] })
-      i++
-      j++
-    }
-    else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      rawSegments.push({ type: 'delete', text: a[i] })
-      i++
-    }
-    else {
-      rawSegments.push({ type: 'insert', text: b[j] })
-      j++
-    }
-  }
-  while (i < n) {
-    rawSegments.push({ type: 'delete', text: a[i] })
-    i++
-  }
-  while (j < m) {
-    rawSegments.push({ type: 'insert', text: b[j] })
-    j++
-  }
-
-  // 合并相邻同类型片段
-  const merged: DiffSegment[] = []
-  for (const seg of rawSegments) {
-    const prev = merged[merged.length - 1]
-    if (prev && prev.type === seg.type) {
-      prev.text += seg.text
-    }
-    else {
-      merged.push({ ...seg })
-    }
-  }
-
-  // 根据 issues 为每个修改块标记语义类别（grammar 或 idiomatic）
+  // 根据 issues 为每个修改块标记语义类别与对应的 issueId（用于点击弹出便利贴解析）
   const defaultCategory: GrammarIssueCategory = issues.length > 0 && issues.every(it => it.category === 'idiomatic')
     ? 'idiomatic'
     : 'grammar'
@@ -1440,10 +1812,96 @@ export function computeWordDiff(
       return (seg.type === 'delete' && matchesSpan(seg.text, issue.original))
         || (seg.type === 'insert' && matchesSpan(seg.text, issue.suggestion))
     })
-    seg.category = matched?.category || defaultCategory
+    if (matched) {
+      seg.category = matched.category
+      seg.issueId = matched.id
+    }
+    else {
+      seg.category = defaultCategory
+    }
   }
 
-  return merged
+  // 对相邻的 delete/insert 变更块互相补全 issueId（例如多词替换或句末标点补全）
+  for (let idx = 0; idx < merged.length; idx++) {
+    const seg = merged[idx]
+    if (seg.type === 'equal' || seg.issueId) {
+      continue
+    }
+    const prev = merged[idx - 1]
+    const next = merged[idx + 1]
+    const prev2 = merged[idx - 2]
+    if (prev && prev.type !== 'equal' && prev.issueId) {
+      seg.issueId = prev.issueId
+      seg.category = prev.category
+    }
+    else if (next && next.type !== 'equal' && next.issueId) {
+      seg.issueId = next.issueId
+      seg.category = next.category
+    }
+    else if (prev && prev.type === 'equal' && /^\s+$/.test(prev.text) && prev2 && prev2.type !== 'equal' && prev2.issueId) {
+      seg.issueId = prev2.issueId
+      seg.category = prev2.category
+    }
+    else if (issues.length > 0) {
+      // 兜底匹配包含该字符片段的 issue（如句末句号 `.` 匹配 `yourself.`）
+      const trimmed = seg.text.trim().toLowerCase()
+      const fallback = trimmed
+        ? issues.find(it => (seg.type === 'delete' ? it.original : it.suggestion).toLowerCase().includes(trimmed))
+        : undefined
+      if (fallback) {
+        seg.issueId = fallback.id
+        seg.category = fallback.category
+      }
+    }
+  }
+
+  return mergeDiffSegments(merged)
+}
+
+/**
+ * 纯 JS 差异块提取器：从原文与润色稿中仅提取真正发生变化的最小短语对（未改动部分绝不纳入删除线）
+ */
+export function extractDiffHunks(
+  original: string,
+  corrected: string,
+): Array<{ original: string, suggestion: string }> {
+  const segments = computeWordDiff(original, corrected)
+  const hunks: Array<{ original: string, suggestion: string }> = []
+
+  let curDel = ''
+  let curIns = ''
+
+  const flush = () => {
+    const o = curDel.trim()
+    const s = curIns.trim()
+    if ((o || s) && o !== s) {
+      hunks.push({ original: o, suggestion: s })
+    }
+    curDel = ''
+    curIns = ''
+  }
+
+  for (const seg of segments) {
+    if (seg.type === 'equal') {
+      // 若两个改动块之间只隔一个纯空格，归并为一个连续短语块，避免碎片化
+      if ((curDel || curIns) && /^\s+$/.test(seg.text)) {
+        curDel += seg.text
+        curIns += seg.text
+      }
+      else {
+        flush()
+      }
+    }
+    else if (seg.type === 'delete') {
+      curDel += seg.text
+    }
+    else {
+      curIns += seg.text
+    }
+  }
+  flush()
+
+  return hunks
 }
 
 /**
@@ -1795,17 +2253,23 @@ export async function analyzeGrammar(
 
         if (trimmedPolished && normPolished !== normCurrent && lenRatio >= 0.65 && lenRatio <= 1.45) {
           const isZhUI = !options.uiLocale || options.uiLocale.toLowerCase().startsWith('zh')
-          finalIssues.push({
-            id: `backtranslate_${finalIssues.length + 1}`,
-            category: 'idiomatic',
-            original: finalText,
-            suggestion: trimmedPolished,
-            reason: isZhUI
-              ? '基于本地神经翻译引擎语义回译生成的更自然流畅表达，可与上方对比参考。'
-              : 'More natural phrasing suggested via local on-device neural back-translation.',
-          })
-          finalText = trimmedPolished
-          engine = 'local-rules+backtranslate'
+          // 使用纯 JS Diff 仅提取真正发生变化的最小短语块，避免把整段原文全部标删除线
+          const hunks = extractDiffHunks(finalText, trimmedPolished)
+          if (hunks.length > 0) {
+            for (const hunk of hunks.slice(0, 12)) {
+              finalIssues.push({
+                id: `backtranslate_${finalIssues.length + 1}`,
+                category: 'idiomatic',
+                original: hunk.original,
+                suggestion: hunk.suggestion,
+                reason: isZhUI
+                  ? '本地神经翻译语义回译对比发现可更自然地道的表达，仅标出差异片段供参考。'
+                  : 'More natural phrasing identified via local on-device back-translation diff.',
+              })
+            }
+            finalText = trimmedPolished
+            engine = 'local-rules+backtranslate'
+          }
         }
       }
     }

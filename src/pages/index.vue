@@ -47,7 +47,7 @@ const {
   grammarResult,
 } = storeToRefs(translatorStore)
 
-const { switchTab, sendToGrammarTab, toggleGrammarErrors, toggleGrammarIdiomatic } = translatorStore
+const { sendToGrammarTab, toggleGrammarErrors, toggleGrammarIdiomatic } = translatorStore
 
 const disabledTextarea = computed(() => {
   const _isTranslatorSupported = isTranslatorSupported.value
@@ -160,65 +160,11 @@ function handleApplyGrammar(corrected: string) {
   }
   sourceText.value = corrected
 }
-
-function handleTabKeydown(e: KeyboardEvent) {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-    e.preventDefault()
-    const nextTab = activeTab.value === 'translate' ? 'grammar' : 'translate'
-    switchTab(nextTab)
-    const nextId = nextTab === 'translate' ? 'tab-translate' : 'tab-grammar'
-    document.getElementById(nextId)?.focus()
-  }
-}
 </script>
 
 <template>
   <div class="mx-auto mt-2 flex flex-col gap-4 max-w-1280px">
-    <!-- 顶层多标签导航栏：默认「翻译」，第二标签「语法和润色」，切换时输入内容自动平移 -->
-    <div class="workspace-tabs-bar">
-      <div
-        class="workspace-tablist"
-        role="tablist"
-        :aria-label="t('workspace_tabs_label')"
-        @keydown="handleTabKeydown"
-      >
-        <button
-          id="tab-translate"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'translate'"
-          aria-controls="workspace-tabpanel"
-          :tabindex="activeTab === 'translate' ? 0 : -1"
-          class="workspace-tab"
-          :class="{ 'is-active is-translate': activeTab === 'translate' }"
-          @click="switchTab('translate')"
-        >
-          <span class="i-mingcute-translate-2-line text-base" aria-hidden="true" />
-          <span>{{ t('tab_translate') }}</span>
-        </button>
-
-        <button
-          id="tab-grammar"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === 'grammar'"
-          aria-controls="workspace-tabpanel"
-          :tabindex="activeTab === 'grammar' ? 0 : -1"
-          class="workspace-tab"
-          :class="{ 'is-active is-grammar': activeTab === 'grammar' }"
-          @click="switchTab('grammar')"
-        >
-          <span class="i-mingcute-sparkles-2-line text-base" aria-hidden="true" />
-          <span>{{ t('tab_grammar') }}</span>
-        </button>
-      </div>
-
-      <p v-if="sourceText.trim()" class="tab-carry-hint">
-        <span class="i-mingcute-transfer-line text-xs flex-shrink-0" aria-hidden="true" />
-        <span>{{ t('tab_carry_hint') }}</span>
-      </p>
-    </div>
-
+    <div class="h-8px md:h-16px" />
     <div v-if="!isTranslatorSupported && !isCurrentGrammar" class="error-container f-ring">
       {{ t('browser_not_support') }}
     </div>
@@ -597,87 +543,6 @@ function handleTabKeydown(e: KeyboardEvent) {
 </template>
 
 <style scoped lang="scss">
-.workspace-tabs-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  padding-block-start: 0.5rem;
-}
-
-.workspace-tablist {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border-radius: 0.875rem;
-  corner-shape: squircle;
-  background-color: color-mix(in oklab, var(--surface-source) 72%, transparent);
-  border: 1px solid var(--border-subtle);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.08);
-}
-
-.workspace-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-block-size: 36px;
-  padding-inline: 1rem;
-  padding-block: 0.4rem;
-  border-radius: 0.65rem;
-  corner-shape: squircle;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  user-select: none;
-  border: 1px solid transparent;
-  background-color: transparent;
-  opacity: 0.68;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
-
-  &:hover:not(.is-active) {
-    opacity: 0.95;
-    background-color: color-mix(in oklab, currentColor 5%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 2px;
-  }
-
-  &.is-active {
-    opacity: 1;
-    box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.12);
-  }
-
-  &.is-active.is-translate {
-    background-color: var(--source-accent-soft);
-    border-color: var(--source-accent-border);
-    color: var(--source-accent-text);
-  }
-
-  &.is-active.is-grammar {
-    background-color: var(--target-accent-soft);
-    border-color: var(--target-accent-border);
-    color: var(--target-accent-text);
-  }
-
-  @media (pointer: coarse) {
-    min-block-size: 42px;
-  }
-}
-
-.tab-carry-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.75rem;
-  opacity: 0.62;
-  user-select: none;
-}
-
 .polish-shortcut-btn {
   --uno: flex items-center gap-1 text-xs py-1 px-2.5 font-medium;
   color: var(--target-accent-text);
