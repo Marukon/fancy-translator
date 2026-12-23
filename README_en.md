@@ -31,16 +31,17 @@ Fancy Translator is a translation tool that runs **entirely in your browser**. B
 - Supports the older `capabilities()` and the newer `availability()` APIs simultaneously, plus `ai.translator` / `translation.createTranslator` style namespaces.
 - All instance creation, capability probing and destruction calls are **defensively guarded** so third-party Edge/Chrome versions will not crash the page.
 
-### 2. Four work modes
+### 2. Multi-tab workspace & work modes
 
-| Mode | Trigger condition | Behavior |
-| --- | --- | --- |
-| **Auto** | Default | Applies to English only: English words/short phrases go to dictionary analysis; English sentences/paragraphs and Chinese/other languages go straight to full-text translation |
-| **Translate** | Manual | Always full-text translation, dictionary formatting is never used |
-| **Dictionary** | Manual | Always dictionary parsing, even for long text |
-| **Grammar** | Manual | 100% offline grammar correction and/or idiomatic polishing (independently toggleable) with clean corrected output, inline diff, and detailed explanations |
+Two top-level tabs let you switch seamlessly while **automatically carrying over your current input** (plus a one-click shortcut to polish any translation result):
 
-Switching modes, toggling grammar dimensions, or changing dictionary options **re-runs analysis** on the current input immediately, with no need to retype.
+- **Translate tab (default)** with three sub-modes:
+  - **Auto (default)**: Applies to English only — English words/short phrases trigger dictionary analysis, while English sentences/paragraphs and Chinese/other inputs go straight to translation.
+  - **Translate**: Always full-text translation without dictionary formatting.
+  - **Dictionary**: Always structured dictionary parsing regardless of length.
+- **Grammar & Polish tab**: 100% local offline engine with clear ON/OFF toggle switches for **Grammar** and **Idiomatic** checks (use together or individually), showing clean corrected text, inline diff, and detailed explanations.
+
+Switching tabs, modes, or switches **re-runs analysis** immediately with no need to retype.
 
 ### 3. Dictionary mode
 

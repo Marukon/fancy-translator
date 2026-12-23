@@ -26,11 +26,6 @@ const options = computed(() => [
     value: 'dictionary',
     extra: t('mode_dictionary_desc'),
   },
-  {
-    label: t('mode_grammar'),
-    value: 'grammar',
-    extra: t('mode_grammar_desc'),
-  },
 ])
 </script>
 

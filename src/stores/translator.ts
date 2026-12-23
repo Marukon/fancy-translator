@@ -54,11 +54,37 @@ export const useTranslatorStore = defineStore('translator', () => {
   const translatorStatus = ref<TranslatorStatusItem>()
   const languageDetectorStatus = ref<LanguageDetectorStatusItem>()
   const supportMoreLanguages = useStorage('fancy_support_more_languages', false)
-  const translationMode = useStorage<'auto' | 'translate' | 'dictionary' | 'grammar'>('fancy_translation_mode', 'auto')
+  const activeTab = useStorage<'translate' | 'grammar'>('fancy_active_tab', 'translate')
+  const translationMode = useStorage<'auto' | 'translate' | 'dictionary'>('fancy_translation_mode', 'auto')
   const dictShowPhonetics = useStorage('fancy_dict_show_phonetics', false)
   const dictShowExamples = useStorage('fancy_dict_show_examples', false)
   const grammarCheckErrors = useStorage('fancy_grammar_check_errors', true)
   const grammarCheckIdiomatic = useStorage('fancy_grammar_check_idiomatic', true)
+
+  // 兼容旧版本将 grammar 存在 translationMode 中的本地存储
+  if ((translationMode.value as string) === 'grammar') {
+    activeTab.value = 'grammar'
+    translationMode.value = 'auto'
+  }
+
+  function switchTab(tab: 'translate' | 'grammar') {
+    if (activeTab.value === tab) {
+      return
+    }
+    activeTab.value = tab
+  }
+
+  function sendToGrammarTab(text?: string) {
+    if (text?.trim()) {
+      _sourceText.value = text.trim()
+    }
+    if (activeTab.value !== 'grammar') {
+      activeTab.value = 'grammar'
+    }
+    else if (_sourceText.value?.trim()) {
+      translate(_sourceText.value)
+    }
+  }
 
   function toggleGrammarErrors() {
     if (grammarCheckErrors.value && !grammarCheckIdiomatic.value) {
@@ -91,8 +117,8 @@ export const useTranslatorStore = defineStore('translator', () => {
     translate(_sourceText.value)
   })
 
-  watch([translationMode, dictShowPhonetics, dictShowExamples, grammarCheckErrors, grammarCheckIdiomatic], () => {
-    if (translationMode.value !== 'grammar') {
+  watch([activeTab, translationMode, dictShowPhonetics, dictShowExamples, grammarCheckErrors, grammarCheckIdiomatic], () => {
+    if (activeTab.value !== 'grammar') {
       grammarResult.value = undefined
     }
     if (_sourceText.value?.trim()) {
@@ -135,7 +161,7 @@ export const useTranslatorStore = defineStore('translator', () => {
   })
 
   const resolvedMode = computed<'translate' | 'dictionary' | 'grammar'>(() => {
-    if (translationMode.value === 'grammar') return 'grammar'
+    if (activeTab.value === 'grammar') return 'grammar'
     if (translationMode.value === 'dictionary') return 'dictionary'
     if (translationMode.value === 'translate') return 'translate'
     const effectiveSource = _sourceLanguage.value === 'auto'
@@ -145,7 +171,7 @@ export const useTranslatorStore = defineStore('translator', () => {
   })
 
   const isCurrentDictionary = computed(() => resolvedMode.value === 'dictionary')
-  const isCurrentGrammar = computed(() => resolvedMode.value === 'grammar')
+  const isCurrentGrammar = computed(() => activeTab.value === 'grammar')
 
   const sourceLanguage = computed({
     get: () => _sourceLanguage.value,
@@ -366,7 +392,7 @@ export const useTranslatorStore = defineStore('translator', () => {
       return controller.signal.aborted
     }
 
-    if (translationMode.value === 'grammar') {
+    if (activeTab.value === 'grammar') {
       try {
         if (sourceLanguage === 'auto') {
           if (languageDetectorStatus.value?.instance) {
@@ -830,6 +856,9 @@ export const useTranslatorStore = defineStore('translator', () => {
     realSourceLanguage: _realSourceLanguage,
     languageDetectionList,
     supportMoreLanguages,
+    activeTab,
+    switchTab,
+    sendToGrammarTab,
     translationMode,
     dictShowPhonetics,
     dictShowExamples,

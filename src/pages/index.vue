@@ -39,6 +39,7 @@ const {
   translateResult,
   languageDetectionList,
   supportMoreLanguages,
+  activeTab,
   isCurrentDictionary,
   isCurrentGrammar,
   grammarCheckErrors,
@@ -46,7 +47,7 @@ const {
   grammarResult,
 } = storeToRefs(translatorStore)
 
-const { toggleGrammarErrors, toggleGrammarIdiomatic } = translatorStore
+const { switchTab, sendToGrammarTab, toggleGrammarErrors, toggleGrammarIdiomatic } = translatorStore
 
 const disabledTextarea = computed(() => {
   const _isTranslatorSupported = isTranslatorSupported.value
@@ -159,16 +160,75 @@ function handleApplyGrammar(corrected: string) {
   }
   sourceText.value = corrected
 }
+
+function handleTabKeydown(e: KeyboardEvent) {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault()
+    const nextTab = activeTab.value === 'translate' ? 'grammar' : 'translate'
+    switchTab(nextTab)
+    const nextId = nextTab === 'translate' ? 'tab-translate' : 'tab-grammar'
+    document.getElementById(nextId)?.focus()
+  }
+}
 </script>
 
 <template>
   <div class="mx-auto mt-2 flex flex-col gap-4 max-w-1280px">
-    <div class="h-12px md:h-24px" />
+    <!-- 顶层多标签导航栏：默认「翻译」，第二标签「语法和润色」，切换时输入内容自动平移 -->
+    <div class="workspace-tabs-bar">
+      <div
+        class="workspace-tablist"
+        role="tablist"
+        :aria-label="t('workspace_tabs_label')"
+        @keydown="handleTabKeydown"
+      >
+        <button
+          id="tab-translate"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'translate'"
+          aria-controls="workspace-tabpanel"
+          :tabindex="activeTab === 'translate' ? 0 : -1"
+          class="workspace-tab"
+          :class="{ 'is-active is-translate': activeTab === 'translate' }"
+          @click="switchTab('translate')"
+        >
+          <span class="i-mingcute-translate-2-line text-base" aria-hidden="true" />
+          <span>{{ t('tab_translate') }}</span>
+        </button>
+
+        <button
+          id="tab-grammar"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'grammar'"
+          aria-controls="workspace-tabpanel"
+          :tabindex="activeTab === 'grammar' ? 0 : -1"
+          class="workspace-tab"
+          :class="{ 'is-active is-grammar': activeTab === 'grammar' }"
+          @click="switchTab('grammar')"
+        >
+          <span class="i-mingcute-sparkles-2-line text-base" aria-hidden="true" />
+          <span>{{ t('tab_grammar') }}</span>
+        </button>
+      </div>
+
+      <p v-if="sourceText.trim()" class="tab-carry-hint">
+        <span class="i-mingcute-transfer-line text-xs flex-shrink-0" aria-hidden="true" />
+        <span>{{ t('tab_carry_hint') }}</span>
+      </p>
+    </div>
+
     <div v-if="!isTranslatorSupported && !isCurrentGrammar" class="error-container f-ring">
       {{ t('browser_not_support') }}
     </div>
     <template v-else>
-      <div class="translator-grid">
+      <div
+        id="workspace-tabpanel"
+        role="tabpanel"
+        :aria-labelledby="activeTab === 'grammar' ? 'tab-grammar' : 'tab-translate'"
+        class="translator-grid"
+      >
         <!-- 输入语言面板（原文 / 编辑区） -->
         <section
           class="panel-card panel-source"
@@ -178,7 +238,7 @@ function handleApplyGrammar(corrected: string) {
             <SourceSelect class="flex-shrink min-w-0" />
 
             <div class="ms-auto flex items-center gap-1.5 flex-shrink-0">
-              <ModeSelect class="flex-shrink min-w-0" />
+              <ModeSelect v-if="!isCurrentGrammar" class="flex-shrink min-w-0" />
               <DouButton
                 small
                 :title="t('history')"
@@ -308,66 +368,61 @@ function handleApplyGrammar(corrected: string) {
           </div>
         </div>
 
-        <!-- 目标语言面板（译文 / 词典 / 语法改错输出区） -->
+        <!-- 目标语言面板（译文 / 词典 / 语法和润色输出区） -->
         <section
           class="panel-card panel-target"
-          :aria-label="isCurrentGrammar ? t('grammar_analysis') : t('target_language_label')"
+          :aria-label="isCurrentGrammar ? t('tab_grammar') : t('target_language_label')"
         >
           <div class="panel-header panel-header-target">
-            <!-- 语法模式：展示「语法纠错 / 地道润色」独立双维度开关（可同时或单开） -->
+            <!-- 语法和润色标签页：高辨识度滑动开关（明确区分开启/关闭） -->
             <div
               v-if="isCurrentGrammar"
-              class="grammar-toggle-group"
+              class="grammar-switch-group"
               role="group"
               :aria-label="t('grammar_options_label')"
             >
               <button
                 type="button"
-                class="grammar-pill grammar-pill-err"
-                :class="{ active: grammarCheckErrors }"
-                :aria-pressed="grammarCheckErrors"
+                role="switch"
+                class="grammar-switch grammar-switch-err"
+                :class="{ 'is-on': grammarCheckErrors }"
+                :aria-checked="grammarCheckErrors"
                 :title="t('grammar_toggle_errors_tip')"
                 @click="toggleGrammarErrors"
               >
-                <span
-                  :class="grammarCheckErrors ? 'i-mingcute-check-2-line' : 'i-mingcute-alert-line'"
-                  class="text-sm"
-                  aria-hidden="true"
-                />
-                <span>{{ t('grammar_toggle_errors') }}</span>
+                <span class="switch-label">{{ t('grammar_toggle_errors') }}</span>
+                <span class="switch-track" aria-hidden="true">
+                  <span class="switch-thumb" />
+                </span>
+                <span class="switch-state">{{ grammarCheckErrors ? t('switch_on') : t('switch_off') }}</span>
               </button>
+
               <button
                 type="button"
-                class="grammar-pill grammar-pill-idiom"
-                :class="{ active: grammarCheckIdiomatic }"
-                :aria-pressed="grammarCheckIdiomatic"
+                role="switch"
+                class="grammar-switch grammar-switch-idiom"
+                :class="{ 'is-on': grammarCheckIdiomatic }"
+                :aria-checked="grammarCheckIdiomatic"
                 :title="t('grammar_toggle_idiomatic_tip')"
                 @click="toggleGrammarIdiomatic"
               >
-                <span
-                  :class="grammarCheckIdiomatic ? 'i-mingcute-check-2-line' : 'i-mingcute-sparkles-line'"
-                  class="text-sm"
-                  aria-hidden="true"
-                />
-                <span>{{ t('grammar_toggle_idiomatic') }}</span>
+                <span class="switch-label">{{ t('grammar_toggle_idiomatic') }}</span>
+                <span class="switch-track" aria-hidden="true">
+                  <span class="switch-thumb" />
+                </span>
+                <span class="switch-state">{{ grammarCheckIdiomatic ? t('switch_on') : t('switch_off') }}</span>
               </button>
             </div>
-            <!-- 翻译/词典模式：展示目标语言选择器 -->
+            <!-- 翻译标签页：展示目标语言选择器 -->
             <TargetSelect v-else class="flex-shrink min-w-0" />
 
             <div class="ms-auto flex items-center gap-2 flex-shrink-0">
               <h2
+                v-if="!isCurrentGrammar"
                 class="result-mode-badge"
-                :class="{
-                  'is-dictionary': isCurrentDictionary,
-                  'is-grammar': isCurrentGrammar,
-                }"
+                :class="{ 'is-dictionary': isCurrentDictionary }"
               >
-                {{
-                  isCurrentGrammar
-                    ? `✍️ ${t('grammar_analysis')}`
-                    : (isCurrentDictionary ? `📖 ${t('dictionary_analysis')}` : t('translate_result'))
-                }}
+                {{ isCurrentDictionary ? `📖 ${t('dictionary_analysis')}` : t('translate_result') }}
               </h2>
               <div
                 v-if="isTranslating"
@@ -382,7 +437,7 @@ function handleApplyGrammar(corrected: string) {
           </div>
 
           <div class="target-body">
-            <!-- 语法改错模式：三段式结构化结果（纯本地离线，不阻塞于翻译模型状态） -->
+            <!-- 语法和润色标签页：三段式结构化结果 -->
             <template v-if="isCurrentGrammar">
               <div
                 v-if="translateResult?.error"
@@ -513,8 +568,19 @@ function handleApplyGrammar(corrected: string) {
 
           <div
             v-if="(isCurrentGrammar || !(translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error')) && !translateResult?.error"
-            class="panel-footer panel-footer-end"
+            class="panel-footer"
+            :class="{ 'panel-footer-end': isCurrentGrammar || !replacedTranslationResult || isCurrentDictionary }"
           >
+            <DouButton
+              v-if="!isCurrentGrammar && !isCurrentDictionary && replacedTranslationResult"
+              small
+              :title="t('send_result_to_grammar_tip')"
+              class="polish-shortcut-btn"
+              @click="sendToGrammarTab(replacedTranslationResult)"
+            >
+              <span class="i-mingcute-sparkles-2-line text-sm" aria-hidden="true" />
+              <span>{{ t('send_result_to_grammar') }}</span>
+            </DouButton>
             <div class="flex items-center gap-2">
               <SpeechButton
                 :text="replacedTranslationResult"
@@ -531,6 +597,94 @@ function handleApplyGrammar(corrected: string) {
 </template>
 
 <style scoped lang="scss">
+.workspace-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-block-start: 0.5rem;
+}
+
+.workspace-tablist {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.875rem;
+  corner-shape: squircle;
+  background-color: color-mix(in oklab, var(--surface-source) 72%, transparent);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.08);
+}
+
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 36px;
+  padding-inline: 1rem;
+  padding-block: 0.4rem;
+  border-radius: 0.65rem;
+  corner-shape: squircle;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid transparent;
+  background-color: transparent;
+  opacity: 0.68;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+
+  &:hover:not(.is-active) {
+    opacity: 0.95;
+    background-color: color-mix(in oklab, currentColor 5%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
+  &.is-active {
+    opacity: 1;
+    box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.12);
+  }
+
+  &.is-active.is-translate {
+    background-color: var(--source-accent-soft);
+    border-color: var(--source-accent-border);
+    color: var(--source-accent-text);
+  }
+
+  &.is-active.is-grammar {
+    background-color: var(--target-accent-soft);
+    border-color: var(--target-accent-border);
+    color: var(--target-accent-text);
+  }
+
+  @media (pointer: coarse) {
+    min-block-size: 42px;
+  }
+}
+
+.tab-carry-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  opacity: 0.62;
+  user-select: none;
+}
+
+.polish-shortcut-btn {
+  --uno: flex items-center gap-1 text-xs py-1 px-2.5 font-medium;
+  color: var(--target-accent-text);
+  border-color: var(--target-accent-border);
+  background-color: var(--target-accent-soft) !important;
+}
+
 .translator-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -716,33 +870,33 @@ function handleApplyGrammar(corrected: string) {
   }
 }
 
-.grammar-toggle-group {
+.grammar-switch-group {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.grammar-pill {
+.grammar-switch {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  min-block-size: 34px;
+  gap: 0.45rem;
+  min-block-size: 36px;
   padding-inline: 0.65rem;
-  padding-block: 0.25rem;
-  border-radius: 0.625rem;
+  padding-block: 0.3rem;
+  border-radius: 0.7rem;
   corner-shape: squircle;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   user-select: none;
-  border: 1px solid var(--border-subtle);
+  border: 1.5px dashed var(--border-subtle);
   background-color: transparent;
-  opacity: 0.65;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+  opacity: 0.62;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease, box-shadow 160ms ease;
 
   &:hover {
-    opacity: 0.95;
+    opacity: 0.92;
   }
 
   &:focus-visible {
@@ -750,24 +904,81 @@ function handleApplyGrammar(corrected: string) {
     outline-offset: 2px;
   }
 
-  &.active {
-    opacity: 1;
+  .switch-track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    inline-size: 2rem;
+    block-size: 1.15rem;
+    padding: 0.125rem;
+    border-radius: 9999px;
+    background-color: color-mix(in oklab, currentColor 24%, transparent);
+    flex-shrink: 0;
+    transition: background-color 160ms ease;
   }
 
-  &.grammar-pill-err.active {
+  .switch-thumb {
+    inline-size: 0.9rem;
+    block-size: 0.9rem;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    transform: translateX(0);
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+
+  .switch-state {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    min-inline-size: 1.1rem;
+    text-align: center;
+    opacity: 0.8;
+  }
+
+  &.is-on {
+    opacity: 1;
+    border-style: solid;
+    box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.16);
+
+    .switch-thumb {
+      transform: translateX(0.85rem);
+    }
+
+    &:dir(rtl) .switch-thumb {
+      transform: translateX(-0.85rem);
+    }
+
+    .switch-state {
+      opacity: 1;
+    }
+  }
+
+  &.grammar-switch-err.is-on {
     background-color: var(--grammar-err-soft);
     border-color: var(--grammar-err-border);
     color: var(--grammar-err-accent);
+
+    .switch-track {
+      background-color: var(--grammar-err-accent);
+    }
   }
 
-  &.grammar-pill-idiom.active {
+  &.grammar-switch-idiom.is-on {
     background-color: var(--idiom-soft);
     border-color: var(--idiom-border);
     color: var(--idiom-accent);
+
+    .switch-track {
+      background-color: var(--idiom-accent);
+    }
   }
 
   @media (pointer: coarse) {
-    min-block-size: 40px;
+    min-block-size: 42px;
   }
 }
 
@@ -776,8 +987,7 @@ function handleApplyGrammar(corrected: string) {
   background-color: color-mix(in oklab, currentColor 8%, transparent);
   opacity: 0.78;
 
-  &.is-dictionary,
-  &.is-grammar {
+  &.is-dictionary {
     opacity: 1;
     background-color: var(--target-accent-soft);
     color: var(--target-accent-text);
@@ -823,7 +1033,9 @@ function handleApplyGrammar(corrected: string) {
 
 @media (forced-colors: active) {
   .panel-source,
-  .panel-target {
+  .panel-target,
+  .workspace-tablist,
+  .workspace-tab.is-active {
     border: 1px solid CanvasText;
   }
 
@@ -834,8 +1046,13 @@ function handleApplyGrammar(corrected: string) {
 
   .flow-indicator,
   .result-mode-badge,
-  .grammar-pill {
+  .grammar-switch,
+  .grammar-switch .switch-track {
     border: 1px solid CanvasText;
+  }
+
+  .grammar-switch.is-on .switch-track {
+    background-color: Highlight;
   }
 }
 </style>

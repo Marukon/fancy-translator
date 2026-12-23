@@ -175,6 +175,48 @@ const GERUND_MAP: Record<string, string> = {
   buy: 'buying',
   find: 'finding',
   wait: 'waiting',
+  run: 'running',
+  sit: 'sitting',
+  swim: 'swimming',
+  stop: 'stopping',
+  plan: 'planning',
+  begin: 'beginning',
+  win: 'winning',
+  cut: 'cutting',
+  put: 'putting',
+  shop: 'shopping',
+  drop: 'dropping',
+  chat: 'chatting',
+  step: 'stepping',
+  try: 'trying',
+  grow: 'growing',
+  move: 'moving',
+  smile: 'smiling',
+  share: 'sharing',
+  explore: 'exploring',
+  create: 'creating',
+  improve: 'improving',
+  become: 'becoming',
+  believe: 'believing',
+  appreciate: 'appreciating',
+  listen: 'listening',
+  think: 'thinking',
+  drive: 'driving',
+  cook: 'cooking',
+  ask: 'asking',
+  give: 'giving',
+  help: 'helping',
+  build: 'building',
+  pay: 'paying',
+  send: 'sending',
+  sell: 'selling',
+  walk: 'walking',
+  sleep: 'sleeping',
+  drink: 'drinking',
+  sing: 'singing',
+  dance: 'dancing',
+  laugh: 'laughing',
+  cry: 'crying',
 }
 
 const COMMON_SPELLING_MAP: Record<string, string> = {
@@ -668,6 +710,236 @@ const ENGLISH_GRAMMAR_RULES: LocalRule[] = [
         reasonEn: `"${match[1]}" is incorrect; use "${fixed}".`,
       }
     },
+  },
+  {
+    id: 'sva-singular-noun-phrase',
+    category: 'grammar',
+    pattern: /\b(the\s+(?:(?:most|least)\s+[a-z]+\s+|(?:best|worst|main|key|only|first|last|biggest|greatest|next|whole|single|primary|major|central|ultimate|real|true|core|essential|important)\s+)?(?:thing|way|reason|point|part|problem|issue|question|answer|goal|step|idea|fact|truth|rule|plan|result|difference|challenge|secret|solution|benefit|advantage|disadvantage|purpose|meaning|value|choice|decision|mistake|experience|moment|journey|life|world|time|money|work|news|information|advice|progress|knowledge|research|evidence|equipment|furniture|weather|music|water|air|food))\s+(are|were|have|don't|do not)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = {
+        'are': 'is',
+        'were': 'was',
+        'have': 'has',
+        'don\'t': 'doesn\'t',
+        'do not': 'does not',
+      }
+      const fixed = map[match[2].toLowerCase()]
+      if (!fixed) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${fixed}`,
+        reasonZh: `单数主语「${match[1]}」应搭配单数谓语动词「${fixed}」，而非复数形式「${match[2]}」。`,
+        reasonEn: `Singular subject "${match[1]}" requires singular verb "${fixed}" instead of "${match[2]}".`,
+      }
+    },
+  },
+  {
+    id: 'sva-indefinite-pronoun',
+    category: 'grammar',
+    pattern: /\b(everyone|everybody|everything|someone|somebody|something|anyone|anybody|anything|no one|nobody|nothing)\s+(are|were|have|don't|do not|go|need|want|like|know|make|think)\b/gi,
+    replace: (match) => {
+      const fixedVerb = toThirdPersonVerb(match[2])
+      return {
+        replacement: `${match[1]} ${fixedVerb}`,
+        reasonZh: `不定代词「${match[1]}」作主语时视为第三人称单数，谓语动词应使用「${fixedVerb}」。`,
+        reasonEn: `Indefinite pronoun "${match[1]}" is singular and takes "${fixedVerb}".`,
+      }
+    },
+  },
+  {
+    id: 'sva-one-of-the',
+    category: 'grammar',
+    pattern: /\b(one of the\s+(?:[a-z]+\s+){0,2}[a-z]+(?:\s+to\s+[a-z]+)?)\s+(are|were|have|don't|do not)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = {
+        'are': 'is',
+        'were': 'was',
+        'have': 'has',
+        'don\'t': 'doesn\'t',
+        'do not': 'does not',
+      }
+      const fixed = map[match[2].toLowerCase()]
+      if (!fixed) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${fixed}`,
+        reasonZh: `「one of the ...」的核心主语是单数 one，谓语动词应使用「${fixed}」。`,
+        reasonEn: `"one of the ..." has singular head "one" and takes "${fixed}".`,
+      }
+    },
+  },
+  {
+    id: 'sva-this-that-singular',
+    category: 'grammar',
+    pattern: /\b((?:this|that)\s+(?:thing|way|reason|problem|issue|question|goal|idea|plan|result|challenge|solution|decision|experience|moment|journey|method|approach|book|person|student|project|system|feature|change|step))\s+(are|were|have|don't|do not)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = {
+        'are': 'is',
+        'were': 'was',
+        'have': 'has',
+        'don\'t': 'doesn\'t',
+        'do not': 'does not',
+      }
+      const fixed = map[match[2].toLowerCase()]
+      if (!fixed) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${fixed}`,
+        reasonZh: `单数指示词短语「${match[1]}」应搭配单数谓语动词「${fixed}」。`,
+        reasonEn: `Singular subject "${match[1]}" takes "${fixed}" instead of "${match[2]}".`,
+      }
+    },
+  },
+  {
+    id: 'sva-these-those-plural',
+    category: 'grammar',
+    pattern: /\b((?:these|those)\s+[a-z]+s)\s+(is|was|has|doesn't|does not)\b/gi,
+    replace: (match) => {
+      const map: Record<string, string> = {
+        'is': 'are',
+        'was': 'were',
+        'has': 'have',
+        'doesn\'t': 'don\'t',
+        'does not': 'do not',
+      }
+      const fixed = map[match[2].toLowerCase()]
+      if (!fixed) {
+        return null
+      }
+      return {
+        replacement: `${match[1]} ${fixed}`,
+        reasonZh: `复数主语「${match[1]}」应搭配复数谓语动词「${fixed}」。`,
+        reasonEn: `Plural subject "${match[1]}" takes "${fixed}" instead of "${match[2]}".`,
+      }
+    },
+  },
+  {
+    id: 'verb-requires-gerund',
+    category: 'grammar',
+    pattern: /\b(keep|keeps|kept|keeping|enjoy|enjoys|enjoyed|enjoying|avoid|avoids|avoided|avoiding|finish|finishes|finished|finishing|practice|practices|practiced|practicing|practise|practises|practised|mind|minds|minded|consider|considers|considered|imagine|imagines|imagined|quit|quits|delay|delays|delayed|postpone|postpones|postponed|admit|admits|admitted|deny|denies|denied|risk|risks|risked|suggest|suggests|suggested|recommend|recommends|recommended)\s+(?:to\s+)?(learn|work|study|read|write|watch|play|make|take|do|go|come|try|use|speak|talk|walk|run|eat|drink|sleep|live|move|grow|think|ask|give|get|find|wait|sit|drive|buy|sell|pay|send|build|help|improve|smile|laugh|cry|sing|dance|swim|cook|travel|share|listen|believe|appreciate|become|explore|create)\b/gi,
+    replace: (match) => {
+      const gerund = toGerund(match[2])
+      return {
+        replacement: `${match[1]} ${gerund}`,
+        reasonZh: `动词「${match[1]}」后接动词作宾语/补语时必须使用动名词形式「${gerund}」（${match[1]} doing），不能直接接动词原形或 to do。`,
+        reasonEn: `"${match[1]}" must be followed by a gerund ("${match[1]} ${gerund}"), not a bare verb or infinitive.`,
+      }
+    },
+  },
+  {
+    id: 'every-each-plural',
+    category: 'grammar',
+    pattern: /\b(every|each)\s+(experiences|challenges|moments|steps|things|students|days|years|times|persons|friends|books|questions|problems|ideas|ways|reasons|choices|decisions|mistakes)\b/gi,
+    replace: (match) => {
+      const plural = match[2]
+      const singular = plural.toLowerCase() === 'persons' ? 'person' : plural.slice(0, -1)
+      return {
+        replacement: `${match[1]} ${preserveCase(plural, singular)}`,
+        reasonZh: `「${match[1]}」后应接可数名词单数「${singular}」，而非复数「${plural}」。`,
+        reasonEn: `"${match[1]}" takes a singular countable noun ("${singular}"), not "${plural}".`,
+      }
+    },
+  },
+  {
+    id: 'one-of-the-singular',
+    category: 'grammar',
+    pattern: /\b(one of the(?:\s+(?:most|least)\s+[a-z]+|\s+(?:best|worst|biggest|greatest|main|key|largest))?)\s+(thing|way|reason|problem|question|challenge|moment|step|friend|book|student|person|country|city|movie|song|idea|choice|decision|mistake|experience|factor|method|tool|language|skill)\b/gi,
+    replace: (match) => {
+      const noun = match[2]
+      const lower = noun.toLowerCase()
+      const plural = lower === 'person'
+        ? 'people'
+        : lower === 'country'
+          ? 'countries'
+          : lower === 'city'
+            ? 'cities'
+            : `${noun}s`
+      return {
+        replacement: `${match[1]} ${preserveCase(noun, plural)}`,
+        reasonZh: `「one of the + 复数名词」表示“……之一”，此处「${noun}」应使用复数形式「${plural}」。`,
+        reasonEn: `"one of the" must be followed by a plural noun ("${plural}").`,
+      }
+    },
+  },
+  {
+    id: 'be-bare-verb',
+    category: 'grammar',
+    pattern: /\b(am|is|are|was|were)\s+(go|come|eat|drink|sleep|walk|talk|write|speak|listen|wait|study|play|learn|try|think|sit|swim|drive|cook|travel|laugh|cry|smile)\b/gi,
+    replace: (match) => {
+      const gerund = toGerund(match[2])
+      return {
+        replacement: `${match[1]} ${gerund}`,
+        reasonZh: `be 动词「${match[1]}」不能直接接动词原形「${match[2]}」，进行时态应改为「${match[1]} ${gerund}」。`,
+        reasonEn: `Do not use base verb "${match[2]}" directly after "${match[1]}"; use "${match[1]} ${gerund}".`,
+      }
+    },
+  },
+  {
+    id: 'to-inflected-verb',
+    category: 'grammar',
+    pattern: /\bto\s+(goes|went|came|saw|ate|took|made|did|had|got|wrote|spoke|ran|began|drank|drove|knew|gave|works|learns|stays|loses|tries|leads|believes|enjoys|becomes|teaches)\b/gi,
+    replace: (match, fullText) => {
+      const before = fullText.slice(Math.max(0, match.index - 24), match.index)
+      if (/\b(?:forward|used|accustomed|dedicated|committed|devoted)\s+$/i.test(before)) {
+        return null
+      }
+      const map: Record<string, string> = {
+        ...PAST_TO_BASE,
+        goes: 'go',
+        works: 'work',
+        learns: 'learn',
+        stays: 'stay',
+        loses: 'lose',
+        tries: 'try',
+        leads: 'lead',
+        believes: 'believe',
+        enjoys: 'enjoy',
+        becomes: 'become',
+        teaches: 'teach',
+      }
+      const base = map[match[1].toLowerCase()]
+      if (!base) {
+        return null
+      }
+      return {
+        replacement: `to ${base}`,
+        reasonZh: `不定式「to + 动词原形」后不能使用变形动词「${match[1]}」，应改为「to ${base}」。`,
+        reasonEn: `Infinitive "to" requires the base verb "to ${base}" instead of "${match[1]}".`,
+      }
+    },
+  },
+  {
+    id: 'many-uncountable',
+    category: 'grammar',
+    pattern: /\b(many)\s+(information|advice|homework|water|money|work|progress|knowledge|furniture|equipment|luggage|evidence|research)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'much')} ${match[2]}`,
+      reasonZh: `「${match[2]}」为不可数名词，应使用 much 或 a lot of 修饰，而非 many。`,
+      reasonEn: `"${match[2]}" is uncountable; use "much" or "a lot of" instead of "many".`,
+    }),
+  },
+  {
+    id: 'much-plural-countable',
+    category: 'grammar',
+    pattern: /\b(much)\s+(people|friends|books|students|things|questions|problems|challenges|steps|changes|experiences|moments|ways|ideas)\b/gi,
+    replace: match => ({
+      replacement: `${preserveCase(match[1], 'many')} ${match[2]}`,
+      reasonZh: `「${match[2]}」为复数可数名词，应使用 many 修饰，而非 much。`,
+      reasonEn: `"${match[2]}" is a plural countable noun; use "many" instead of "much".`,
+    }),
+  },
+  {
+    id: 'can-able-to',
+    category: 'grammar',
+    pattern: /\b(can|could)\s+able\s+to\b/gi,
+    replace: match => ({
+      replacement: match[1],
+      reasonZh: `「${match[1]}」与「be able to」语义重复且不可直接连用，保留「${match[1]}」即可。`,
+      reasonEn: `Do not combine "${match[1]}" with "able to"; use "${match[1]}" alone or "be able to".`,
+    }),
   },
   {
     id: 'lowercase-pronoun-i',
@@ -1250,7 +1522,7 @@ function runLocalRules(
     }
   }
 
-  // 英文整句首字母大写检查（仅在勾选语法纠错且输入为至少 3 个词的英文句子时触发）
+  // 英文整句首字母大写与多句段落句末标点检查
   if (options.checkGrammar && hasLatin && !hasCjk) {
     const words = current.trim().split(/\s+/)
     if (words.length >= 3 && /^[a-z]/.test(current.trimStart())) {
@@ -1270,6 +1542,23 @@ function runLocalRules(
             : 'Capitalize the first letter of an English sentence.',
         })
       }
+    }
+
+    // 多句段落末尾遗漏句号检测（包含至少一个完整句末标点且结尾为字母/数字）
+    const trimmedEnd = current.trimEnd()
+    if (/[.!?]\s+[A-Z]/.test(trimmedEnd) && /[a-z0-9]$/i.test(trimmedEnd)) {
+      const lastWordMatch = trimmedEnd.match(/([a-z0-9'’-]+)$/i)
+      const lastWord = lastWordMatch ? lastWordMatch[1] : trimmedEnd.slice(-1)
+      current = `${trimmedEnd}.`
+      issues.push({
+        id: `missing_terminal_period_${issues.length + 1}`,
+        category: 'grammar',
+        original: lastWord,
+        suggestion: `${lastWord}.`,
+        reason: isZhUI
+          ? '多句英文段落末尾缺少句末标点，建议补全句号「.」。'
+          : 'Missing terminal punctuation at the end of the paragraph; add a period ".".',
+      })
     }
   }
 
