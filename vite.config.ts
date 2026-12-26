@@ -64,6 +64,19 @@ export default defineConfig({
       disable: !isVercelProduction,
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff,woff2,svg,webp}'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.endsWith('.wasm'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'local-wasm-cache',
+              expiration: {
+                maxEntries: 4,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
+          },
+        ],
       },
     }),
   ],

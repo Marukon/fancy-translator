@@ -1,17 +1,24 @@
 <script setup lang="ts">
+import type { IgnoredGrammarEntry } from '@/utils/grammar-ignore.util'
+import type { DiffSegment, GrammarAnalysisResult, GrammarIssue } from '@/utils/grammar.util'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DouButton from '@/components/base/DouButton.vue'
-import { computeWordDiff, type DiffSegment, type GrammarAnalysisResult, type GrammarIssue } from '@/utils/grammar.util'
+import { computeWordDiff } from '@/utils/grammar.util'
 
 const props = defineProps<{
   result?: GrammarAnalysisResult
   checkGrammar: boolean
   checkIdiomatic: boolean
+  ignoredEntries?: IgnoredGrammarEntry[]
 }>()
 
 const emit = defineEmits<{
   apply: [text: string]
+  acceptIssue: [issue: GrammarIssue]
+  ignoreIssue: [issue: GrammarIssue]
+  restoreIgnored: [key: string]
+  clearIgnored: []
 }>()
 
 const { t } = useI18n()
@@ -30,8 +37,14 @@ const engineLabel = computed(() => {
       return t('grammar_engine_ai')
     case 'proofreader':
       return t('grammar_engine_proofreader')
+    case 'proofreader+idiomatic':
+      return t('grammar_engine_proofreader_idiomatic')
+    case 'local-rules+harper':
+      return t('grammar_engine_rules_harper')
     case 'local-rules+backtranslate':
       return t('grammar_engine_rules_bt')
+    case 'local-rules+harper+backtranslate':
+      return t('grammar_engine_rules_harper_bt')
     default:
       return t('grammar_engine_rules')
   }
@@ -168,6 +181,27 @@ async function stepNote(delta: number) {
   else if (activeTriggerEl.value) {
     positionNote(activeTriggerEl.value)
   }
+}
+
+async function focusIssueFromCard(issue: GrammarIssue) {
+  activeIssueId.value = issue.id
+  await nextTick()
+  const matchedBtn = document.querySelector<HTMLElement>(`.diff-token-btn[data-issue-id="${CSS.escape(issue.id)}"]`)
+  if (matchedBtn) {
+    activeTriggerEl.value = matchedBtn
+    matchedBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    positionNote(matchedBtn)
+  }
+}
+
+function handleAcceptSingle(issue: GrammarIssue) {
+  closeNote(false)
+  emit('acceptIssue', issue)
+}
+
+function handleIgnoreSingle(issue: GrammarIssue) {
+  closeNote(false)
+  emit('ignoreIssue', issue)
 }
 
 function handleDocumentPointerDown(e: MouseEvent) {
@@ -348,6 +382,7 @@ onBeforeUnmount(() => {
             issue.category === 'idiomatic' ? 'issue-idiomatic' : 'issue-grammar',
             { 'is-active': activeIssueId === issue.id },
           ]"
+          @click="focusIssueFromCard(issue)"
         >
           <div class="issue-top">
             <span
@@ -377,11 +412,70 @@ onBeforeUnmount(() => {
                 >{{ seg.text }}</ins>
               </template>
             </span>
+
+            <div class="issue-actions" @click.stop>
+              <button
+                type="button"
+                class="issue-action-btn issue-action-accept"
+                :title="t('grammar_accept_single_tip')"
+                @click="handleAcceptSingle(issue)"
+              >
+                <span class="i-mingcute-check-line text-xs" aria-hidden="true" />
+                <span>{{ t('grammar_accept_single') }}</span>
+              </button>
+              <button
+                type="button"
+                class="issue-action-btn issue-action-ignore"
+                :title="t('grammar_ignore_single_tip')"
+                @click="handleIgnoreSingle(issue)"
+              >
+                <span class="i-mingcute-eye-close-line text-xs" aria-hidden="true" />
+                <span>{{ t('grammar_ignore_single') }}</span>
+              </button>
+            </div>
           </div>
 
           <p class="issue-reason">
             {{ issue.reason }}
           </p>
+        </div>
+      </div>
+    </details>
+
+    <!-- 本地已忽略建议管理（存储在 localStorage，可逐条恢复或全部清空） -->
+    <details v-if="ignoredEntries && ignoredEntries.length > 0" class="grammar-card grammar-issues-accordion ignored-accordion">
+      <summary class="accordion-summary">
+        <span class="summary-chevron i-mingcute-down-line" aria-hidden="true" />
+        <span class="card-title opacity-80">
+          {{ t('grammar_ignored_title', { count: ignoredEntries.length }) }}
+        </span>
+        <button
+          type="button"
+          class="ignored-clear-btn ms-auto"
+          @click.prevent.stop="emit('clearIgnored')"
+        >
+          {{ t('grammar_ignored_clear') }}
+        </button>
+      </summary>
+
+      <div class="ignored-list">
+        <div
+          v-for="entry in ignoredEntries"
+          :key="entry.key"
+          class="ignored-item"
+        >
+          <span class="ignored-pair select-text">
+            <del class="ignored-orig">{{ entry.original }}</del>
+            <span class="opacity-50 mx-1">→</span>
+            <span class="ignored-sugg">{{ entry.suggestion || '∅' }}</span>
+          </span>
+          <button
+            type="button"
+            class="ignored-restore-btn"
+            @click="emit('restoreIgnored', entry.key)"
+          >
+            {{ t('grammar_ignored_restore') }}
+          </button>
         </div>
       </div>
     </details>
@@ -466,6 +560,27 @@ onBeforeUnmount(() => {
         <p class="sticky-reason select-text">
           {{ activeIssue.reason }}
         </p>
+
+        <div class="sticky-actions">
+          <button
+            type="button"
+            class="sticky-action-btn sticky-action-accept"
+            :title="t('grammar_accept_single_tip')"
+            @click="handleAcceptSingle(activeIssue)"
+          >
+            <span class="i-mingcute-check-line text-xs" aria-hidden="true" />
+            <span>{{ t('grammar_accept_single') }}</span>
+          </button>
+          <button
+            type="button"
+            class="sticky-action-btn sticky-action-ignore"
+            :title="t('grammar_ignore_single_tip')"
+            @click="handleIgnoreSingle(activeIssue)"
+          >
+            <span class="i-mingcute-eye-close-line text-xs" aria-hidden="true" />
+            <span>{{ t('grammar_ignore_single') }}</span>
+          </button>
+        </div>
 
         <div v-if="issuesList.length > 1" class="sticky-footer">
           <button
@@ -817,10 +932,168 @@ onBeforeUnmount(() => {
   word-break: break-word;
 }
 
+.issue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.issue-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding-inline: 0.45rem;
+  padding-block: 0.16rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border-subtle);
+  background-color: color-mix(in oklab, var(--surface-source) 80%, transparent);
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.issue-action-accept {
+  color: var(--grammar-fix-accent);
+  border-color: var(--grammar-fix-border);
+
+  &:hover {
+    background-color: var(--grammar-fix-soft);
+  }
+}
+
+.issue-action-ignore {
+  opacity: 0.78;
+
+  &:hover {
+    opacity: 1;
+    background-color: color-mix(in oklab, currentColor 10%, transparent);
+  }
+}
+
 .issue-reason {
   font-size: 0.8125rem;
   line-height: 1.5;
   opacity: 0.84;
+}
+
+.ignored-accordion {
+  border-style: dashed;
+}
+
+.ignored-clear-btn {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding-inline: 0.45rem;
+  padding-block: 0.15rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  cursor: pointer;
+
+  &:hover {
+    opacity: 1;
+    background-color: color-mix(in oklab, currentColor 8%, transparent);
+  }
+}
+
+.ignored-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-block-start: 0.55rem;
+}
+
+.ignored-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  padding-inline: 0.55rem;
+  padding-block: 0.35rem;
+  border-radius: 0.45rem;
+  background-color: color-mix(in oklab, var(--surface-target) 55%, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.ignored-pair {
+  min-inline-size: 0;
+  word-break: break-word;
+}
+
+.ignored-orig {
+  opacity: 0.7;
+}
+
+.ignored-sugg {
+  font-weight: 500;
+}
+
+.ignored-restore-btn {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding-inline: 0.45rem;
+  padding-block: 0.14rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--grammar-fix-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:hover {
+    background-color: var(--grammar-fix-soft);
+  }
+}
+
+.sticky-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-block-start: 0.65rem;
+}
+
+.sticky-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  flex: 1 1 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding-inline: 0.5rem;
+  padding-block: 0.28rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--sticky-btn-border);
+  background-color: var(--sticky-btn-bg);
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+
+  &:hover {
+    background-color: var(--sticky-btn-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.sticky-action-accept {
+  color: var(--grammar-fix-accent);
+  border-color: var(--grammar-fix-border);
 }
 
 .engine-meta {

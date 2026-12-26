@@ -1,10 +1,12 @@
-import { useStorage, useThrottleFn } from '@vueuse/core'
+import type { IgnoredGrammarEntry } from '@/utils/grammar-ignore.util'
+import type { GrammarAnalysisResult, GrammarIssue } from '@/utils/grammar.util'
+import { useDebounceFn, useStorage, useThrottleFn } from '@vueuse/core'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LANGUAGES } from '@/constants/lang'
 import { isDictionaryCandidate, resolveDictionaryEntry } from '@/utils/dict.util'
-import { analyzeGrammar, type GrammarAnalysisResult } from '@/utils/grammar.util'
+import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '@/utils/grammar-ignore.util'
+import { analyzeGrammar, applySingleGrammarIssue } from '@/utils/grammar.util'
 
 export interface LanguageDetectionResult {
   detectedLanguage: string
@@ -60,6 +62,8 @@ export const useTranslatorStore = defineStore('translator', () => {
   const dictShowExamples = useStorage('fancy_dict_show_examples', false)
   const grammarCheckErrors = useStorage('fancy_grammar_check_errors', true)
   const grammarCheckIdiomatic = useStorage('fancy_grammar_check_idiomatic', true)
+  const ignoredGrammarEntries = useStorage<IgnoredGrammarEntry[]>(GRAMMAR_IGNORED_STORAGE_KEY, [])
+  const ignoredGrammarKeySet = computed(() => new Set(ignoredGrammarEntries.value.map(item => item.key)))
 
   // 兼容旧版本将 grammar 存在 translationMode 中的本地存储
   if ((translationMode.value as string) === 'grammar') {
@@ -103,6 +107,57 @@ export const useTranslatorStore = defineStore('translator', () => {
       return
     }
     grammarCheckIdiomatic.value = !grammarCheckIdiomatic.value
+  }
+
+  function ignoreGrammarIssue(issue: GrammarIssue) {
+    const key = issue.ignoreKey || buildGrammarIgnoreKey(issue)
+    if (!ignoredGrammarKeySet.value.has(key)) {
+      ignoredGrammarEntries.value = [
+        {
+          key,
+          category: issue.category,
+          original: issue.original,
+          suggestion: issue.suggestion,
+          reason: issue.reason,
+          createdAt: Date.now(),
+        },
+        ...ignoredGrammarEntries.value,
+      ]
+    }
+    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
+      translate(_sourceText.value)
+    }
+  }
+
+  function restoreIgnoredGrammarEntry(key: string) {
+    ignoredGrammarEntries.value = ignoredGrammarEntries.value.filter(item => item.key !== key)
+    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
+      translate(_sourceText.value)
+    }
+  }
+
+  function clearIgnoredGrammarEntries() {
+    ignoredGrammarEntries.value = []
+    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
+      translate(_sourceText.value)
+    }
+  }
+
+  function acceptSingleGrammarIssue(issue: GrammarIssue) {
+    const currentText = _sourceText.value
+    if (!currentText) {
+      return
+    }
+    // 对齐 analyzeGrammar 内部的 trim 偏移
+    const leadingSpaces = currentText.length - currentText.trimStart().length
+    const adjustedIssue: GrammarIssue = typeof issue.start === 'number' && typeof issue.end === 'number'
+      ? { ...issue, start: issue.start + leadingSpaces, end: issue.end + leadingSpaces }
+      : issue
+    const updated = applySingleGrammarIssue(currentText, adjustedIssue)
+    if (updated !== currentText) {
+      _sourceText.value = updated
+      translate(updated)
+    }
   }
 
   watch(supportMoreLanguages, (val) => {
@@ -189,13 +244,19 @@ export const useTranslatorStore = defineStore('translator', () => {
   })
 
   const throttledTranslate = useThrottleFn(translate, 500, true)
+  const debouncedGrammarAnalyze = useDebounceFn(translate, 420)
 
   const sourceText = computed({
     get: () => _sourceText.value,
     set: (value) => {
       _sourceText.value = value
       isTranslating.value = true
-      throttledTranslate(value)
+      if (activeTab.value === 'grammar') {
+        debouncedGrammarAnalyze(value)
+      }
+      else {
+        throttledTranslate(value)
+      }
     },
   })
 
@@ -306,6 +367,8 @@ export const useTranslatorStore = defineStore('translator', () => {
     }
   }
 
+  let cachedBackTranslatePair: { zhCode: string, fwd: any, rev: any } | null = null
+
   async function localBackTranslateEn(text: string, signal: AbortSignal): Promise<string | null> {
     const translatorAPI = getTranslatorAPI()
     if (!translatorAPI || typeof translatorAPI.availability !== 'function') {
@@ -318,48 +381,59 @@ export const useTranslatorStore = defineStore('translator', () => {
       return null
     }
 
-    const zhCandidates = ['zh-Hans', 'zh']
-    let zhCode: string | null = null
-    for (const candidate of zhCandidates) {
-      try {
-        const fwd = await translatorAPI.availability({ sourceLanguage: 'en', targetLanguage: candidate })
-        const rev = await translatorAPI.availability({ sourceLanguage: candidate, targetLanguage: 'en' })
-        if ((fwd === 'available' || fwd === 'readily') && (rev === 'available' || rev === 'readily')) {
-          zhCode = candidate
-          break
+    if (!cachedBackTranslatePair) {
+      const zhCandidates = ['zh-Hans', 'zh']
+      let zhCode: string | null = null
+      for (const candidate of zhCandidates) {
+        try {
+          const fwd = await translatorAPI.availability({ sourceLanguage: 'en', targetLanguage: candidate })
+          const rev = await translatorAPI.availability({ sourceLanguage: candidate, targetLanguage: 'en' })
+          if ((fwd === 'available' || fwd === 'readily') && (rev === 'available' || rev === 'readily')) {
+            zhCode = candidate
+            break
+          }
         }
+        catch {}
       }
-      catch {}
-    }
 
-    if (!zhCode || signal.aborted) {
-      return null
-    }
-
-    let fwdInstance: any
-    let revInstance: any
-    try {
-      fwdInstance = await createFn({ sourceLanguage: 'en', targetLanguage: zhCode })
-      if (signal.aborted) {
+      if (!zhCode || signal.aborted) {
         return null
       }
-      const zhText = await fwdInstance.translate(text, { signal })
+
+      try {
+        const fwd = await createFn({ sourceLanguage: 'en', targetLanguage: zhCode })
+        if (signal.aborted) {
+          fwd?.destroy?.()
+          return null
+        }
+        const rev = await createFn({ sourceLanguage: zhCode, targetLanguage: 'en' })
+        if (signal.aborted) {
+          fwd?.destroy?.()
+          rev?.destroy?.()
+          return null
+        }
+        cachedBackTranslatePair = { zhCode, fwd, rev }
+      }
+      catch {
+        return null
+      }
+    }
+
+    try {
+      const zhText = await cachedBackTranslatePair.fwd.translate(text, { signal })
       if (!zhText || signal.aborted) {
         return null
       }
-      revInstance = await createFn({ sourceLanguage: zhCode, targetLanguage: 'en' })
-      if (signal.aborted) {
-        return null
-      }
-      const polishedEn = await revInstance.translate(zhText, { signal })
+      const polishedEn = await cachedBackTranslatePair.rev.translate(zhText, { signal })
       return typeof polishedEn === 'string' ? polishedEn : null
     }
     catch {
+      if (!signal.aborted && cachedBackTranslatePair) {
+        cachedBackTranslatePair.fwd?.destroy?.()
+        cachedBackTranslatePair.rev?.destroy?.()
+        cachedBackTranslatePair = null
+      }
       return null
-    }
-    finally {
-      fwdInstance?.destroy?.()
-      revInstance?.destroy?.()
     }
   }
 
@@ -417,6 +491,7 @@ export const useTranslatorStore = defineStore('translator', () => {
           sourceLanguage,
           uiLocale: locale.value,
           signal: controller.signal,
+          ignoredKeys: ignoredGrammarKeySet.value,
           backTranslate: t => localBackTranslateEn(t, controller.signal),
         })
 
@@ -866,6 +941,11 @@ export const useTranslatorStore = defineStore('translator', () => {
     grammarCheckIdiomatic,
     toggleGrammarErrors,
     toggleGrammarIdiomatic,
+    ignoredGrammarEntries,
+    ignoreGrammarIssue,
+    restoreIgnoredGrammarEntry,
+    clearIgnoredGrammarEntries,
+    acceptSingleGrammarIssue,
     grammarResult,
     resolvedMode,
     isCurrentDictionary,

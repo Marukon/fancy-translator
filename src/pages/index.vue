@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { HistoryItem } from '@/stores/history'
 import { useStorage, useTextareaAutosize } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
@@ -13,7 +14,7 @@ import SourceSelect from '@/components/SourceSelect.vue'
 import SpeechButton from '@/components/SpeechButton.vue'
 import TargetSelect from '@/components/TargetSelect.vue'
 import { useDisplayName } from '@/composables/useDisplayName'
-import { type HistoryItem, useHistoryStore } from '@/stores/history'
+import { useHistoryStore } from '@/stores/history'
 import { useTranslatorStore } from '@/stores/translator'
 import { renderMarkdown } from '@/utils/markdown.util'
 import { cleanPdfText } from '@/utils/text.util'
@@ -44,10 +45,19 @@ const {
   isCurrentGrammar,
   grammarCheckErrors,
   grammarCheckIdiomatic,
+  ignoredGrammarEntries,
   grammarResult,
 } = storeToRefs(translatorStore)
 
-const { sendToGrammarTab, toggleGrammarErrors, toggleGrammarIdiomatic } = translatorStore
+const {
+  sendToGrammarTab,
+  toggleGrammarErrors,
+  toggleGrammarIdiomatic,
+  ignoreGrammarIssue,
+  restoreIgnoredGrammarEntry,
+  clearIgnoredGrammarEntries,
+  acceptSingleGrammarIssue,
+} = translatorStore
 
 const disabledTextarea = computed(() => {
   const _isTranslatorSupported = isTranslatorSupported.value
@@ -397,7 +407,12 @@ function handleApplyGrammar(corrected: string) {
                 :result="grammarResult"
                 :check-grammar="grammarCheckErrors"
                 :check-idiomatic="grammarCheckIdiomatic"
+                :ignored-entries="ignoredGrammarEntries"
                 @apply="handleApplyGrammar"
+                @accept-issue="acceptSingleGrammarIssue"
+                @ignore-issue="ignoreGrammarIssue"
+                @restore-ignored="restoreIgnoredGrammarEntry"
+                @clear-ignored="clearIgnoredGrammarEntries"
               />
             </template>
 

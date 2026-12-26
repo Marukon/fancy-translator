@@ -9,6 +9,7 @@
     "preview": "bunx --bun vite preview",
     "build-only": "bunx --bun vite build",
     "type-check": "vue-tsc --build",
+    "test": "bun test",
     "lint:oxlint": "bunx --bun oxlint . --fix -D correctness --ignore-path .gitignore",
     "lint:eslint": "bunx --bun eslint . --fix",
     "lint": "bun run lint:oxlint && bun run lint:eslint",
@@ -17,6 +18,7 @@
   },
   "dependencies": {
     "@vueuse/core": "^13.6.0",
+    "harper.js": "^3.2.0",
     "pinia": "^3.0.3",
     "reka-ui": "^2.4.1",
     "vue": "^3.5.18",
