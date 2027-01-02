@@ -136,6 +136,17 @@ function positionNote(trigger: HTMLElement) {
   noteCoords.value = { top, left: clampedLeft, placement, arrowLeft }
 }
 
+function focusNote() {
+  const noteEl = noteRef.value
+  if (!noteEl) {
+    return
+  }
+  const firstInteractive = noteEl.querySelector<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )
+  ;(firstInteractive || noteEl).focus({ preventScroll: true })
+}
+
 async function handleTokenClick(seg: DiffSegment, event: MouseEvent) {
   const issue = resolveIssueForSegment(seg)
   if (!issue) {
@@ -150,6 +161,7 @@ async function handleTokenClick(seg: DiffSegment, event: MouseEvent) {
   activeTriggerEl.value = trigger
   await nextTick()
   positionNote(trigger)
+  focusNote()
 }
 
 function closeNote(restoreFocus = true) {
@@ -183,7 +195,9 @@ async function stepNote(delta: number) {
   }
 }
 
-async function focusIssueFromCard(issue: GrammarIssue) {
+async function focusIssueFromCard(issue: GrammarIssue, event?: MouseEvent) {
+  const fallbackTrigger = (event?.currentTarget as HTMLElement | null)
+    || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
   activeIssueId.value = issue.id
   await nextTick()
   const matchedBtn = document.querySelector<HTMLElement>(`.diff-token-btn[data-issue-id="${CSS.escape(issue.id)}"]`)
@@ -192,6 +206,11 @@ async function focusIssueFromCard(issue: GrammarIssue) {
     matchedBtn.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     positionNote(matchedBtn)
   }
+  else if (fallbackTrigger) {
+    activeTriggerEl.value = fallbackTrigger
+    positionNote(fallbackTrigger)
+  }
+  focusNote()
 }
 
 function handleAcceptSingle(issue: GrammarIssue) {
@@ -382,62 +401,68 @@ onBeforeUnmount(() => {
             issue.category === 'idiomatic' ? 'issue-idiomatic' : 'issue-grammar',
             { 'is-active': activeIssueId === issue.id },
           ]"
-          @click="focusIssueFromCard(issue)"
         >
-          <div class="issue-top">
-            <span
-              class="issue-badge"
-              :class="issue.category === 'idiomatic' ? 'badge-idiomatic' : 'badge-grammar'"
-            >
+          <button
+            type="button"
+            class="issue-select-btn"
+            :aria-expanded="activeIssueId === issue.id"
+            @click="focusIssueFromCard(issue, $event)"
+          >
+            <span class="issue-top">
               <span
-                :class="issue.category === 'idiomatic' ? 'i-mingcute-sparkles-line' : 'i-mingcute-alert-line'"
-                class="text-xs"
-                aria-hidden="true"
-              />
-              <span>{{ issue.category === 'idiomatic' ? t('grammar_tag_idiomatic') : t('grammar_tag_error') }}</span>
+                class="issue-badge"
+                :class="issue.category === 'idiomatic' ? 'badge-idiomatic' : 'badge-grammar'"
+              >
+                <span
+                  :class="issue.category === 'idiomatic' ? 'i-mingcute-sparkles-line' : 'i-mingcute-alert-line'"
+                  class="text-xs"
+                  aria-hidden="true"
+                />
+                <span>{{ issue.category === 'idiomatic' ? t('grammar_tag_idiomatic') : t('grammar_tag_error') }}</span>
+              </span>
+
+              <span class="issue-change select-text">
+                <template v-for="(seg, sIdx) in getIssueDiffSegments(issue)" :key="sIdx">
+                  <span v-if="seg.type === 'equal'">{{ seg.text }}</span>
+                  <del
+                    v-else-if="seg.type === 'delete'"
+                    class="diff-del"
+                    :class="issue.category === 'idiomatic' ? 'diff-del-idiomatic' : 'diff-del-grammar'"
+                  >{{ seg.text }}</del>
+                  <ins
+                    v-else
+                    class="diff-ins"
+                    :class="issue.category === 'idiomatic' ? 'diff-ins-idiomatic' : 'diff-ins-grammar'"
+                  >{{ seg.text }}</ins>
+                </template>
+              </span>
             </span>
 
-            <span class="issue-change select-text">
-              <template v-for="(seg, sIdx) in getIssueDiffSegments(issue)" :key="sIdx">
-                <span v-if="seg.type === 'equal'">{{ seg.text }}</span>
-                <del
-                  v-else-if="seg.type === 'delete'"
-                  class="diff-del"
-                  :class="issue.category === 'idiomatic' ? 'diff-del-idiomatic' : 'diff-del-grammar'"
-                >{{ seg.text }}</del>
-                <ins
-                  v-else
-                  class="diff-ins"
-                  :class="issue.category === 'idiomatic' ? 'diff-ins-idiomatic' : 'diff-ins-grammar'"
-                >{{ seg.text }}</ins>
-              </template>
+            <span class="issue-reason">
+              {{ issue.reason }}
             </span>
+          </button>
 
-            <div class="issue-actions" @click.stop>
-              <button
-                type="button"
-                class="issue-action-btn issue-action-accept"
-                :title="t('grammar_accept_single_tip')"
-                @click="handleAcceptSingle(issue)"
-              >
-                <span class="i-mingcute-check-line text-xs" aria-hidden="true" />
-                <span>{{ t('grammar_accept_single') }}</span>
-              </button>
-              <button
-                type="button"
-                class="issue-action-btn issue-action-ignore"
-                :title="t('grammar_ignore_single_tip')"
-                @click="handleIgnoreSingle(issue)"
-              >
-                <span class="i-mingcute-eye-close-line text-xs" aria-hidden="true" />
-                <span>{{ t('grammar_ignore_single') }}</span>
-              </button>
-            </div>
+          <div class="issue-actions">
+            <button
+              type="button"
+              class="issue-action-btn issue-action-accept"
+              :title="t('grammar_accept_single_tip')"
+              @click="handleAcceptSingle(issue)"
+            >
+              <span class="i-mingcute-check-line text-xs" aria-hidden="true" />
+              <span>{{ t('grammar_accept_single') }}</span>
+            </button>
+            <button
+              type="button"
+              class="issue-action-btn issue-action-ignore"
+              :title="t('grammar_ignore_single_tip')"
+              @click="handleIgnoreSingle(issue)"
+            >
+              <span class="i-mingcute-eye-close-line text-xs" aria-hidden="true" />
+              <span>{{ t('grammar_ignore_single') }}</span>
+            </button>
           </div>
-
-          <p class="issue-reason">
-            {{ issue.reason }}
-          </p>
         </div>
       </div>
     </details>
@@ -449,16 +474,18 @@ onBeforeUnmount(() => {
         <span class="card-title opacity-80">
           {{ t('grammar_ignored_title', { count: ignoredEntries.length }) }}
         </span>
-        <button
-          type="button"
-          class="ignored-clear-btn ms-auto"
-          @click.prevent.stop="emit('clearIgnored')"
-        >
-          {{ t('grammar_ignored_clear') }}
-        </button>
       </summary>
 
       <div class="ignored-list">
+        <div class="ignored-list-toolbar">
+          <button
+            type="button"
+            class="ignored-clear-btn"
+            @click="emit('clearIgnored')"
+          >
+            {{ t('grammar_ignored_clear') }}
+          </button>
+        </div>
         <div
           v-for="entry in ignoredEntries"
           :key="entry.key"
@@ -493,6 +520,7 @@ onBeforeUnmount(() => {
       <div
         v-if="activeIssue"
         ref="noteRef"
+        tabindex="-1"
         role="dialog"
         aria-modal="false"
         :aria-label="t('grammar_note_dialog_label')"
@@ -875,6 +903,9 @@ onBeforeUnmount(() => {
 }
 
 .issue-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   border-radius: 0.625rem;
   padding-inline: 0.75rem;
   padding-block: 0.55rem;
@@ -889,6 +920,27 @@ onBeforeUnmount(() => {
   }
 }
 
+.issue-select-btn {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 0.375rem;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
 .issue-idiomatic {
   border-inline-start-color: var(--idiom-accent);
 }
@@ -898,7 +950,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
-  margin-block-end: 0.3rem;
 }
 
 .issue-badge {
@@ -980,6 +1031,7 @@ onBeforeUnmount(() => {
 }
 
 .issue-reason {
+  display: block;
   font-size: 0.8125rem;
   line-height: 1.5;
   opacity: 0.84;
@@ -987,6 +1039,11 @@ onBeforeUnmount(() => {
 
 .ignored-accordion {
   border-style: dashed;
+}
+
+.ignored-list-toolbar {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .ignored-clear-btn {
@@ -1004,6 +1061,11 @@ onBeforeUnmount(() => {
   &:hover {
     opacity: 1;
     background-color: color-mix(in oklab, currentColor 8%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
   }
 }
 
@@ -1054,6 +1116,11 @@ onBeforeUnmount(() => {
 
   &:hover {
     background-color: var(--grammar-fix-soft);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
   }
 }
 
