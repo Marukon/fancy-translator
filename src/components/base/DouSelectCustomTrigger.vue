@@ -18,7 +18,7 @@ defineProps<{
     disabled?: boolean
     extra?: U
   }[]
-  label?: string
+  label: string
   placeholder?: string
   disabled?: boolean
 }>()

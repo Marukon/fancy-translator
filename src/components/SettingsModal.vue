@@ -18,7 +18,7 @@ const { supportMoreLanguages, dictShowPhonetics, dictShowExamples } = storeToRef
     :aria-label="t('settings')"
     @click="open = true"
   >
-    <div class="i-mingcute-settings-3-line text-lg" />
+    <div class="i-mingcute-settings-3-line text-lg" aria-hidden="true" />
   </button>
 
   <Teleport to="body">
@@ -30,17 +30,18 @@ const { supportMoreLanguages, dictShowPhonetics, dictShowExamples } = storeToRef
       <div v-if="open" class="settings-modal flex flex-col gap-4">
         <div class="flex items-center justify-between pb-3 border-b border-dark-500/10 dark:border-light-300/10">
           <div class="flex items-center gap-2">
-            <div class="i-mingcute-settings-3-line text-lg" />
+            <div class="i-mingcute-settings-3-line text-lg" aria-hidden="true" />
             <h2 class="text-base font-medium">
               {{ t('settings') }}
             </h2>
           </div>
           <button
             class="icon-close-btn"
-            :title="t('clear_input')"
+            :title="t('close')"
+            :aria-label="t('close')"
             @click="open = false"
           >
-            <div class="i-mingcute-close-line text-base" />
+            <div class="i-mingcute-close-line text-base" aria-hidden="true" />
           </button>
         </div>
 

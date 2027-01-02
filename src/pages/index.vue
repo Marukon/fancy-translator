@@ -451,7 +451,10 @@ function handleApplyGrammar(corrected: string) {
                       <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
                       {{ t('language_detection_model_downloading') }} ({{ ((languageDetectorStatus?.progress || 0) * 100).toFixed(2) }}%)
                     </div>
-                    <DouProgress :progress="(languageDetectorStatus?.progress || 0) * 100" />
+                    <DouProgress
+                      :progress="(languageDetectorStatus?.progress || 0) * 100"
+                      :label="t('language_detection_model_downloading')"
+                    />
                   </div>
                 </template>
                 <template v-else-if="languageDetectorStatus?.status === 'error'">
@@ -486,6 +489,7 @@ function handleApplyGrammar(corrected: string) {
                     <DouProgress
                       v-if="!translatorStatus?.noNeedToDownload"
                       :progress="(translatorStatus?.progress || 0) * 100"
+                      :label="t('translator_model_downloading')"
                     />
                   </div>
                 </template>

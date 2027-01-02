@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useSpeechSynthesis } from '@vueuse/core'
 import { watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import DouButton from './base/DouButton.vue'
 
 declare global {
@@ -13,6 +14,8 @@ const props = defineProps<{
   text: string
   lang: string
 }>()
+
+const { t } = useI18n()
 
 const {
   isSupported,
@@ -47,9 +50,15 @@ watch(() => props.text, () => {
 </script>
 
 <template>
-  <DouButton :disabled="!isSupported || (!isPlaying && text.length === 0)" @click="handleClick">
-    <div v-if="!isPlaying" class="i-mingcute-volume-line" />
-    <div v-else class="animated-icon" />
+  <DouButton
+    :disabled="!isSupported || (!isPlaying && text.length === 0)"
+    :aria-label="t('listen')"
+    :title="t('listen')"
+    :pressed="isPlaying"
+    @click="handleClick"
+  >
+    <div v-if="!isPlaying" class="i-mingcute-volume-line" aria-hidden="true" />
+    <div v-else class="animated-icon" aria-hidden="true" />
   </DouButton>
 </template>
 

@@ -27,9 +27,14 @@ const options = computed(() => [
 </script>
 
 <template>
-  <DouSelectCustomTrigger v-model="currentColorMode" :options="options">
+  <DouSelectCustomTrigger
+    v-model="currentColorMode"
+    :options="options"
+    :label="t('color_mode_label')"
+    :title="t('color_mode_label')"
+  >
     <template #trigger="{ value }">
-      <div class="icon">
+      <div class="icon" aria-hidden="true">
         <template v-if="value === 'auto'">
           <div :class="systemColorMode === 'light' ? 'i-mingcute-sun-line' : 'i-mingcute-moon-line'" />
         </template>
