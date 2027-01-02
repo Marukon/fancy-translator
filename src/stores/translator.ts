@@ -1,3 +1,4 @@
+import type { Ref } from 'vue'
 import type { IgnoredGrammarEntry } from '@/utils/grammar-ignore.util'
 import type { GrammarAnalysisResult, GrammarIssue } from '@/utils/grammar.util'
 import { useDebounceFn, useStorage, useThrottleFn } from '@vueuse/core'
@@ -48,6 +49,57 @@ function getLanguageDetectorAPI(): any {
   return null
 }
 
+const USABLE_TRANSLATOR_STATUSES = new Set(['downloading', 'downloadable', 'available', 'readily', 'after-download'])
+const READY_TRANSLATOR_STATUSES = new Set(['available', 'readily'])
+
+async function checkTranslatorAvailability(translatorAPI: any, src: string, tgt: string): Promise<string> {
+  if (typeof translatorAPI.availability === 'function')
+    return translatorAPI.availability({ sourceLanguage: src, targetLanguage: tgt })
+  if (typeof translatorAPI.capabilities === 'function')
+    return (await translatorAPI.capabilities()).available
+  return 'unavailable'
+}
+
+async function probeTranslatorCandidates(
+  translatorAPI: any,
+  candidates: { src: string, tgt: string }[],
+  options?: { acceptableStatuses?: ReadonlySet<string>, requireReverse?: boolean },
+): Promise<{ pair: { src: string, tgt: string }, status: string, matched: boolean }> {
+  const acceptable = options?.acceptableStatuses ?? USABLE_TRANSLATOR_STATUSES
+  let status = 'unavailable'
+
+  for (const pair of candidates) {
+    try {
+      status = await checkTranslatorAvailability(translatorAPI, pair.src, pair.tgt)
+      if (!acceptable.has(status))
+        continue
+      if (options?.requireReverse) {
+        const revStatus = await checkTranslatorAvailability(translatorAPI, pair.tgt, pair.src)
+        if (!acceptable.has(revStatus))
+          continue
+      }
+      return { pair, status, matched: true }
+    }
+    catch {}
+  }
+
+  return { pair: candidates[0], status, matched: false }
+}
+
+function resolveAICreateMethod(api: any, legacyMethod: 'createTranslator' | 'createDetector'): ((...args: any[]) => Promise<any>) | null {
+  const method = typeof api?.create === 'function' ? api.create : api?.[legacyMethod]
+  return typeof method === 'function' ? method.bind(api) : null
+}
+
+function createDownloadProgressMonitor<T extends { progress?: number }>(statusRef: Ref<T | undefined>, signal?: AbortSignal) {
+  return (monitor: any) => {
+    monitor.addEventListener('downloadprogress', (e: any) => {
+      if (!signal?.aborted && statusRef.value)
+        statusRef.value.progress = e.loaded || 0
+    })
+  }
+}
+
 export const useTranslatorStore = defineStore('translator', () => {
   const { t, locale } = useI18n()
 
@@ -90,23 +142,28 @@ export const useTranslatorStore = defineStore('translator', () => {
     }
   }
 
-  function toggleGrammarErrors() {
-    if (grammarCheckErrors.value && !grammarCheckIdiomatic.value) {
+  function toggleGrammarSwitch(target: Ref<boolean>, fallback: Ref<boolean>) {
+    if (target.value && !fallback.value) {
       // 保证语法纠错与地道润色至少保留一项开启
-      grammarCheckIdiomatic.value = true
-      grammarCheckErrors.value = false
+      fallback.value = true
+      target.value = false
       return
     }
-    grammarCheckErrors.value = !grammarCheckErrors.value
+    target.value = !target.value
+  }
+
+  function toggleGrammarErrors() {
+    toggleGrammarSwitch(grammarCheckErrors, grammarCheckIdiomatic)
   }
 
   function toggleGrammarIdiomatic() {
-    if (grammarCheckIdiomatic.value && !grammarCheckErrors.value) {
-      grammarCheckErrors.value = true
-      grammarCheckIdiomatic.value = false
-      return
+    toggleGrammarSwitch(grammarCheckIdiomatic, grammarCheckErrors)
+  }
+
+  function reanalyzeGrammarIfActive() {
+    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
+      translate(_sourceText.value)
     }
-    grammarCheckIdiomatic.value = !grammarCheckIdiomatic.value
   }
 
   function ignoreGrammarIssue(issue: GrammarIssue) {
@@ -124,23 +181,17 @@ export const useTranslatorStore = defineStore('translator', () => {
         ...ignoredGrammarEntries.value,
       ]
     }
-    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
-      translate(_sourceText.value)
-    }
+    reanalyzeGrammarIfActive()
   }
 
   function restoreIgnoredGrammarEntry(key: string) {
     ignoredGrammarEntries.value = ignoredGrammarEntries.value.filter(item => item.key !== key)
-    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
-      translate(_sourceText.value)
-    }
+    reanalyzeGrammarIfActive()
   }
 
   function clearIgnoredGrammarEntries() {
     ignoredGrammarEntries.value = []
-    if (activeTab.value === 'grammar' && _sourceText.value?.trim()) {
-      translate(_sourceText.value)
-    }
+    reanalyzeGrammarIfActive()
   }
 
   function acceptSingleGrammarIssue(issue: GrammarIssue) {
@@ -341,17 +392,9 @@ export const useTranslatorStore = defineStore('translator', () => {
       const controller = new AbortController()
       languageDetectorStatus.value.signal = controller.signal
       languageDetectorStatus.value.controller = controller
-      const createFn = typeof detectorAPI.create === 'function'
-        ? detectorAPI.create.bind(detectorAPI)
-        : (typeof detectorAPI.createDetector === 'function' ? detectorAPI.createDetector.bind(detectorAPI) : null)
-      const instance = await createFn({
-        monitor(monitor: any) {
-          monitor.addEventListener('downloadprogress', (e: any) => {
-            if (languageDetectorStatus.value) {
-              languageDetectorStatus.value.progress = e.loaded || 0
-            }
-          })
-        },
+      const createFn = resolveAICreateMethod(detectorAPI, 'createDetector')
+      const instance = await createFn!({
+        monitor: createDownloadProgressMonitor(languageDetectorStatus),
         // expectedInputLanguages: LANGUAGES,
       })
       if (languageDetectorStatus.value) {
@@ -374,27 +417,18 @@ export const useTranslatorStore = defineStore('translator', () => {
     if (!translatorAPI || typeof translatorAPI.availability !== 'function') {
       return null
     }
-    const createFn = typeof translatorAPI.create === 'function'
-      ? translatorAPI.create.bind(translatorAPI)
-      : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
+    const createFn = resolveAICreateMethod(translatorAPI, 'createTranslator')
     if (!createFn) {
       return null
     }
 
     if (!cachedBackTranslatePair) {
-      const zhCandidates = ['zh-Hans', 'zh']
-      let zhCode: string | null = null
-      for (const candidate of zhCandidates) {
-        try {
-          const fwd = await translatorAPI.availability({ sourceLanguage: 'en', targetLanguage: candidate })
-          const rev = await translatorAPI.availability({ sourceLanguage: candidate, targetLanguage: 'en' })
-          if ((fwd === 'available' || fwd === 'readily') && (rev === 'available' || rev === 'readily')) {
-            zhCode = candidate
-            break
-          }
-        }
-        catch {}
-      }
+      const { pair, matched } = await probeTranslatorCandidates(
+        translatorAPI,
+        [{ src: 'en', tgt: 'zh-Hans' }, { src: 'en', tgt: 'zh' }],
+        { acceptableStatuses: READY_TRANSLATOR_STATUSES, requireReverse: true },
+      )
+      const zhCode = matched ? pair.tgt : null
 
       if (!zhCode || signal.aborted) {
         return null
@@ -733,26 +767,7 @@ export const useTranslatorStore = defineStore('translator', () => {
       { src: currentSourceLang === 'zh' ? 'zh-Hans' : currentSourceLang, tgt: currentTargetLang === 'zh' ? 'zh-Hans' : currentTargetLang },
     ]
 
-    let bestPair = langCandidates[0]
-    let status: any = 'unavailable'
-
-    for (const pair of langCandidates) {
-      try {
-        if (typeof translatorAPI.availability === 'function') {
-          status = await translatorAPI.availability({
-            sourceLanguage: pair.src,
-            targetLanguage: pair.tgt,
-          })
-        } else if (typeof translatorAPI.capabilities === 'function') {
-          const caps = await translatorAPI.capabilities()
-          status = caps.available
-        }
-        if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
-          bestPair = pair
-          break
-        }
-      } catch (e) {}
-    }
+    const { pair: bestPair, status } = await probeTranslatorCandidates(translatorAPI, langCandidates)
 
     if (signal.aborted) {
       return
@@ -769,33 +784,22 @@ export const useTranslatorStore = defineStore('translator', () => {
         })),
       }
     }
-    else if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
+    else if (USABLE_TRANSLATOR_STATUSES.has(status)) {
       translatorStatus.value = {
         sourceLanguage: currentSourceLang,
         targetLanguage: currentTargetLang,
-        noNeedToDownload: status === 'available' || status === 'readily',
+        noNeedToDownload: READY_TRANSLATOR_STATUSES.has(status),
         status: 'downloading',
         error: undefined,
         progress: 0,
       }
       try {
-        const createFn = typeof translatorAPI.create === 'function'
-          ? translatorAPI.create.bind(translatorAPI)
-          : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
+        const createFn = resolveAICreateMethod(translatorAPI, 'createTranslator')
 
-        const instance = await createFn({
+        const instance = await createFn!({
           sourceLanguage: bestPair.src,
           targetLanguage: bestPair.tgt,
-          monitor(monitor: any) {
-            monitor.addEventListener('downloadprogress', (e: any) => {
-              if (signal.aborted) {
-                return
-              }
-              if (translatorStatus.value) {
-                translatorStatus.value.progress = e.loaded || 0
-              }
-            })
-          },
+          monitor: createDownloadProgressMonitor(translatorStatus, signal),
         })
         if (signal.aborted) {
           instance.destroy?.()
@@ -841,47 +845,22 @@ export const useTranslatorStore = defineStore('translator', () => {
       { src: preloadSource, tgt: 'zh' },
     ]
 
-    let bestPair = langCandidates[0]
-    let status: any = 'unavailable'
-
-    for (const pair of langCandidates) {
-      try {
-        if (typeof translatorAPI.availability === 'function') {
-          status = await translatorAPI.availability({
-            sourceLanguage: pair.src,
-            targetLanguage: pair.tgt,
-          })
-        } else if (typeof translatorAPI.capabilities === 'function') {
-          const caps = await translatorAPI.capabilities()
-          status = caps.available
-        }
-        if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
-          bestPair = pair
-          break
-        }
-      } catch (_e) {}
-    }
+    const { pair: bestPair, status } = await probeTranslatorCandidates(translatorAPI, langCandidates)
 
     if (status === 'unavailable' || status === 'no') {
       return
     }
 
     try {
-      const createFn = typeof translatorAPI.create === 'function'
-        ? translatorAPI.create.bind(translatorAPI)
-        : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
-      if (!createFn) return
+      const createFn = resolveAICreateMethod(translatorAPI, 'createTranslator')
+      if (!createFn) {
+        return
+      }
 
       const instance = await createFn({
         sourceLanguage: bestPair.src,
         targetLanguage: bestPair.tgt,
-        monitor(monitor: any) {
-          monitor.addEventListener('downloadprogress', (e: any) => {
-            if (translatorStatus.value) {
-              translatorStatus.value.progress = e.loaded || 0
-            }
-          })
-        },
+        monitor: createDownloadProgressMonitor(translatorStatus),
       })
 
       // 预热完成后，只有在还没有其他翻译器实例时才设置
@@ -889,7 +868,7 @@ export const useTranslatorStore = defineStore('translator', () => {
         translatorStatus.value = {
           sourceLanguage: preloadSource,
           targetLanguage: preloadTarget,
-          noNeedToDownload: status === 'available' || status === 'readily',
+          noNeedToDownload: READY_TRANSLATOR_STATUSES.has(status),
           status: 'ready',
           error: undefined,
           progress: 100,
