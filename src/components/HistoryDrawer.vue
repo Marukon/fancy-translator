@@ -1,18 +1,21 @@
 <script setup lang="ts">
+import type { HistoryItem } from '@/stores/history'
 import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DouButton from '@/components/base/DouButton.vue'
+import { useAnnouncer } from '@/composables/useAnnouncer'
 import { useDisplayName } from '@/composables/useDisplayName'
-import { type HistoryItem, useHistoryStore } from '@/stores/history'
-
-const open = defineModel<boolean>('open', { default: false })
+import { useHistoryStore } from '@/stores/history'
 
 const emit = defineEmits<{
   select: [item: HistoryItem]
 }>()
 
+const open = defineModel<boolean>('open', { default: false })
+
 const { t } = useI18n()
+const { announcePolite } = useAnnouncer()
 const historyStore = useHistoryStore()
 const { historyList } = storeToRefs(historyStore)
 const displayName = useDisplayName()
@@ -27,6 +30,7 @@ function handleSelect(item: HistoryItem) {
 async function copyText(id: string, text: string) {
   await navigator.clipboard.writeText(text)
   copiedId.value = id
+  announcePolite(t('copied'))
   setTimeout(() => {
     if (copiedId.value === id) {
       copiedId.value = null
@@ -61,7 +65,7 @@ function formatTime(timestamp: number) {
             <h2 class="text-lg font-medium">
               {{ t('history') }}
             </h2>
-            <span class="text-xs px-2 py-0.5 rounded-full bg-dark-500/10 dark:bg-light-300/10 opacity-70">
+            <span class="history-muted text-xs px-2 py-0.5 rounded-full bg-dark-500/10 dark:bg-light-300/10">
               {{ historyList.length }}
             </span>
           </div>
@@ -85,7 +89,7 @@ function formatTime(timestamp: number) {
           </div>
         </div>
 
-        <div v-if="historyList.length === 0" class="flex-grow flex flex-col items-center justify-center text-sm opacity-50 gap-2">
+        <div v-if="historyList.length === 0" class="history-muted flex-grow flex flex-col items-center justify-center text-sm gap-2">
           <div class="i-mingcute-empty-page-line text-3xl" aria-hidden="true" />
           {{ t('no_history') }}
         </div>
@@ -96,7 +100,7 @@ function formatTime(timestamp: number) {
             class="history-card f-ring group cursor-pointer"
             @click="handleSelect(item)"
           >
-            <div class="flex items-center justify-between text-xs opacity-60 mb-1.5">
+            <div class="history-muted flex items-center justify-between text-xs mb-1.5">
               <span class="font-mono">
                 {{ displayName.getLabel(item.sourceLang) }} &rarr; {{ displayName.getLabel(item.targetLang) }}
               </span>
@@ -107,7 +111,7 @@ function formatTime(timestamp: number) {
               {{ item.sourceText }}
             </div>
 
-            <div class="text-xs line-clamp-2 opacity-75 text-dark-600 dark:text-light-400">
+            <div class="history-muted text-xs line-clamp-2">
               {{ item.targetText }}
             </div>
 
@@ -153,6 +157,10 @@ function formatTime(timestamp: number) {
   --uno: p-3 rounded-xl transition duration-150;
   --uno: bg-white/40 dark:bg-dark-700/40 border-1 border-dark-500/10 dark:border-light-300/10;
   --uno: hover:bg-white/70 dark:hover:bg-dark-700/70 hover:shadow-md;
+}
+
+.history-muted {
+  color: var(--text-muted);
 }
 
 .icon-btn {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useClipboard } from '@vueuse/core'
+import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAnnouncer } from '@/composables/useAnnouncer'
 import DouButton from './base/DouButton.vue'
 
 const props = defineProps<{
@@ -8,9 +10,16 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const { announcePolite } = useAnnouncer()
 
 const { copy, copied, isSupported } = useClipboard({
   source: () => props.text,
+})
+
+watch(copied, (isCopied, wasCopied) => {
+  if (isCopied && !wasCopied) {
+    announcePolite(t('copied'))
+  }
 })
 </script>
 

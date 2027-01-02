@@ -254,8 +254,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="!result || !result.originalText" class="grammar-empty">
-    <div class="i-mingcute-file-check-line text-2xl opacity-50" aria-hidden="true" />
-    <p class="text-sm opacity-70">
+    <div class="i-mingcute-file-check-line text-2xl" aria-hidden="true" />
+    <p class="text-sm">
       {{ t('grammar_empty_hint') }}
     </p>
   </div>
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
         >
           <span class="ignored-pair select-text">
             <del class="ignored-orig">{{ entry.original }}</del>
-            <span class="opacity-50 mx-1">→</span>
+            <span class="ignored-arrow mx-1">→</span>
             <span class="ignored-sugg">{{ entry.suggestion || '∅' }}</span>
           </span>
           <button
@@ -615,6 +615,7 @@ onBeforeUnmount(() => {
   min-block-size: 132px;
   text-align: center;
   padding-inline: 1rem;
+  color: var(--text-muted);
   user-select: none;
 }
 
@@ -663,7 +664,7 @@ onBeforeUnmount(() => {
 
 .diff-click-hint {
   font-size: 0.7rem;
-  opacity: 0.6;
+  color: var(--text-muted);
   font-weight: 500;
 }
 
@@ -1032,8 +1033,9 @@ onBeforeUnmount(() => {
   word-break: break-word;
 }
 
-.ignored-orig {
-  opacity: 0.7;
+.ignored-orig,
+.ignored-arrow {
+  color: var(--text-muted);
 }
 
 .ignored-sugg {
@@ -1101,7 +1103,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.3rem;
   font-size: 0.72rem;
-  opacity: 0.58;
+  color: var(--text-muted);
   padding-inline-start: 0.25rem;
 }
 

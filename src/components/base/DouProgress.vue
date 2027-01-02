@@ -17,10 +17,10 @@ defineProps<{
   <ProgressRoot
     :model-value="progress"
     :aria-label="label"
-    class="rounded-full bg-white h-2 w-[250px] border-1 border-dark-500/40 relative overflow-hidden dark:bg-stone-950 dark:border-light-300/30"
+    class="progress-root rounded-full bg-white h-2 w-[250px] relative overflow-hidden dark:bg-stone-950"
   >
     <ProgressIndicator
-      class="indicator rounded-full bg-dark-500/50 dark:bg-dark-500/80 h-full w-full block transition-transform duration-[660ms] ease-[cubic-bezier(0.65,0,0.35,1)] relative overflow-hidden"
+      class="indicator rounded-full h-full w-full block transition-transform duration-[660ms] ease-[cubic-bezier(0.65,0,0.35,1)] relative overflow-hidden"
       :style="`transform: translateX(-${100 - progress}%)`"
     />
   </ProgressRoot>
@@ -37,7 +37,13 @@ defineProps<{
   }
 }
 
+.progress-root {
+  border: 1px solid var(--border-subtle);
+}
+
 .indicator {
+  background-color: var(--progress-indicator);
+
   &::after {
     content: '';
     position: absolute;

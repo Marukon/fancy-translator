@@ -246,7 +246,14 @@ const open = ref(false)
     }
 
     &[data-highlighted] {
-      --uno: bg-dark-300/8 dark:bg-light-300/10 outline-none;
+      --uno: bg-dark-300/8 dark:bg-light-300/10;
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
     }
 
     &[data-state="checked"] {
@@ -304,6 +311,12 @@ const open = ref(false)
     &:focus-visible {
       outline: 2px solid Highlight;
     }
+  }
+
+  :deep(.popup-wrapper) .popup-label[data-highlighted],
+  :deep(.popup-wrapper) .popup-label:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 </style>
