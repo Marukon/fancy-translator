@@ -13,6 +13,7 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 import htmlPlugin from './plugins/html-plugin'
 
 const isVercelProduction = process.env.VERCEL_ENV === 'production'
+const enableVueDevTools = process.env.VITE_VUE_DEVTOOLS === 'true'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -20,7 +21,7 @@ export default defineConfig({
     htmlPlugin(),
     vue(),
     vueJsx(),
-    vueDevTools(),
+    ...(enableVueDevTools ? [vueDevTools()] : []),
     UnoCSS(),
     VueI18nPlugin({
       include: [path.resolve(__dirname, './src/locales/**.json')],

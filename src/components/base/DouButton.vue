@@ -1,11 +1,19 @@
 <script setup lang="ts">
-defineProps<{
+withDefaults(defineProps<{
   small?: boolean
-}>()
+  ariaLabel?: string
+  pressed?: boolean
+}>(), {
+  pressed: undefined,
+})
 </script>
 
 <template>
-  <button :class="{ small }">
+  <button
+    :class="{ small }"
+    :aria-label="ariaLabel"
+    :aria-pressed="pressed"
+  >
     <slot />
   </button>
 </template>

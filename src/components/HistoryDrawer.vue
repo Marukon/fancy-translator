@@ -57,7 +57,7 @@ function formatTime(timestamp: number) {
       <div v-if="open" class="drawer-panel flex flex-col">
         <div class="flex items-center justify-between pb-3 border-b border-dark-500/10 dark:border-light-300/10">
           <div class="flex items-center gap-2">
-            <div class="i-mingcute-history-line text-xl" />
+            <div class="i-mingcute-history-line text-xl" aria-hidden="true" />
             <h2 class="text-lg font-medium">
               {{ t('history') }}
             </h2>
@@ -74,14 +74,19 @@ function formatTime(timestamp: number) {
             >
               {{ t('clear_all') }}
             </DouButton>
-            <DouButton small @click="open = false">
-              <div class="i-mingcute-close-line text-sm" />
+            <DouButton
+              small
+              :title="t('close')"
+              :aria-label="t('close')"
+              @click="open = false"
+            >
+              <div class="i-mingcute-close-line text-sm" aria-hidden="true" />
             </DouButton>
           </div>
         </div>
 
         <div v-if="historyList.length === 0" class="flex-grow flex flex-col items-center justify-center text-sm opacity-50 gap-2">
-          <div class="i-mingcute-empty-page-line text-3xl" />
+          <div class="i-mingcute-empty-page-line text-3xl" aria-hidden="true" />
           {{ t('no_history') }}
         </div>
 
@@ -110,17 +115,19 @@ function formatTime(timestamp: number) {
               <button
                 class="icon-btn"
                 :title="t('copy')"
+                :aria-label="t('copy')"
                 @click="copyText(item.id, item.targetText)"
               >
-                <div v-if="copiedId === item.id" class="i-mingcute-check-line text-green-500" />
-                <div v-else class="i-mingcute-copy-line" />
+                <div v-if="copiedId === item.id" class="i-mingcute-check-line text-green-500" aria-hidden="true" />
+                <div v-else class="i-mingcute-copy-line" aria-hidden="true" />
               </button>
               <button
                 class="icon-btn hover:text-red-500!"
                 :title="t('delete')"
+                :aria-label="t('delete')"
                 @click="historyStore.removeHistory(item.id)"
               >
-                <div class="i-mingcute-delete-2-line" />
+                <div class="i-mingcute-delete-2-line" aria-hidden="true" />
               </button>
             </div>
           </div>

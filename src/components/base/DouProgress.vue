@@ -6,12 +6,17 @@ defineProps<{
    * 进度值 0-100
    */
   progress: number
+  /**
+   * 无障碍名称
+   */
+  label: string
 }>()
 </script>
 
 <template>
   <ProgressRoot
     :model-value="progress"
+    :aria-label="label"
     class="rounded-full bg-white h-2 w-[250px] border-1 border-dark-500/40 relative overflow-hidden dark:bg-stone-950 dark:border-light-300/30"
   >
     <ProgressIndicator
