@@ -2,7 +2,7 @@
 import type { HistoryItem } from '@/stores/history'
 import { useStorage, useTextareaAutosize } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DouButton from '@/components/base/DouButton.vue'
 import DouProgress from '@/components/base/DouProgress.vue'
@@ -16,8 +16,8 @@ import TargetSelect from '@/components/TargetSelect.vue'
 import { useDisplayName } from '@/composables/useDisplayName'
 import { useHistoryStore } from '@/stores/history'
 import { useTranslatorStore } from '@/stores/translator'
-import { renderMarkdown } from '@/utils/markdown.util'
-import { cleanPdfText } from '@/utils/text.util'
+import { renderMarkdown, stripMarkdownToPlainText } from '@/utils/markdown.util'
+import { cleanPdfText, insertTextAtSelection } from '@/utils/text.util'
 
 const displayName = useDisplayName()
 
@@ -51,6 +51,7 @@ const {
 
 const {
   sendToGrammarTab,
+  restoreFromHistory,
   toggleGrammarErrors,
   toggleGrammarIdiomatic,
   ignoreGrammarIssue,
@@ -75,11 +76,22 @@ const renderedMarkdown = computed(() => {
   return renderMarkdown(replacedTranslationResult.value)
 })
 
+const plainDictionaryResult = computed(() => {
+  return stripMarkdownToPlainText(replacedTranslationResult.value)
+})
+
+const actionOutputText = computed(() => {
+  return isCurrentDictionary.value ? plainDictionaryResult.value : replacedTranslationResult.value
+})
+
 const { t } = useI18n()
 
-// 自动写入历史记录（当翻译完成且有内容时）
+// 自动写入历史记录（当翻译完成且有内容时，排除语法与润色标签页）
 watch(isTranslating, (translating, wasTranslating) => {
   if (wasTranslating && !translating) {
+    if (isCurrentGrammar.value) {
+      return
+    }
     if (sourceText.value.trim() && replacedTranslationResult.value.trim()) {
       historyStore.addHistory({
         sourceText: sourceText.value,
@@ -118,6 +130,9 @@ function handleSwapLanguages() {
 }
 
 function handleSwapContent() {
+  if (isCurrentGrammar.value || isCurrentDictionary.value) {
+    return
+  }
   const currentResult = replacedTranslationResult.value
   if (!currentResult) {
     return
@@ -145,7 +160,46 @@ function handlePasteEvent(e: ClipboardEvent) {
     return
   }
   e.preventDefault()
-  sourceText.value = cleanPdfText(pastedText)
+
+  const cleaned = cleanPdfText(pastedText)
+  const el = textarea.value ?? (e.target instanceof HTMLTextAreaElement ? e.target : null)
+  if (!el) {
+    const { value } = insertTextAtSelection(sourceText.value, cleaned)
+    sourceText.value = value
+    return
+  }
+
+  const start = el.selectionStart
+  const end = el.selectionEnd
+  const { value: expectedValue, caret } = insertTextAtSelection(sourceText.value, cleaned, start, end)
+
+  let insertedViaExecCommand = false
+  if (typeof document.execCommand === 'function') {
+    el.focus()
+    if (typeof start === 'number' && typeof end === 'number') {
+      el.setSelectionRange(start, end)
+    }
+    try {
+      insertedViaExecCommand = document.execCommand('insertText', false, cleaned)
+    }
+    catch {
+      insertedViaExecCommand = false
+    }
+  }
+
+  if (insertedViaExecCommand && el.value === expectedValue) {
+    if (sourceText.value !== expectedValue) {
+      sourceText.value = expectedValue
+    }
+  }
+  else {
+    sourceText.value = expectedValue
+  }
+
+  nextTick(() => {
+    const targetEl = textarea.value ?? el
+    targetEl.setSelectionRange(caret, caret)
+  })
 }
 
 async function handlePaste() {
@@ -161,7 +215,7 @@ async function handlePaste() {
 }
 
 function handleHistorySelect(item: HistoryItem) {
-  sourceText.value = item.sourceText
+  restoreFromHistory(item)
 }
 
 function handleApplyGrammar(corrected: string) {
@@ -298,7 +352,7 @@ function handleApplyGrammar(corrected: string) {
             </div>
           </div>
 
-          <div class="connector-mid">
+          <div v-if="!isCurrentGrammar && !isCurrentDictionary" class="connector-mid">
             <!-- 桌面端文本互换按钮 -->
             <DouButton
               :disabled="!replacedTranslationResult"
@@ -512,19 +566,48 @@ function handleApplyGrammar(corrected: string) {
                   {{ translateResult?.error?.message }}
                 </div>
                 <template v-else>
+                  <!-- 正在翻译/查词且尚无流式输出时的加载态 -->
+                  <div
+                    v-if="sourceText.trim() && isTranslating && !replacedTranslationResult"
+                    class="output-state-placeholder"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div
+                      class="i-mingcute-loading-3-line animate-spin text-2xl"
+                      style="color: var(--target-accent)"
+                      aria-hidden="true"
+                    />
+                    <p class="text-sm opacity-70">
+                      {{ isCurrentDictionary ? t('dictionary_loading_hint') : t('translate_loading_hint') }}
+                    </p>
+                  </div>
+                  <!-- 空输入引导态 -->
+                  <div
+                    v-else-if="!sourceText.trim() || !replacedTranslationResult"
+                    class="output-state-placeholder"
+                  >
+                    <div
+                      :class="isCurrentDictionary ? 'i-mingcute-book-2-line' : 'i-mingcute-translate-2-line'"
+                      class="text-2xl opacity-50"
+                      aria-hidden="true"
+                    />
+                    <p class="text-sm opacity-70">
+                      {{ isCurrentDictionary ? t('dictionary_empty_hint') : t('translate_empty_hint') }}
+                    </p>
+                  </div>
                   <!-- 词典模式下支持渲染结构化 Markdown -->
                   <div
-                    v-if="isCurrentDictionary"
+                    v-else-if="isCurrentDictionary"
                     class="markdown-output text-base leading-relaxed select-text flex-grow"
-                    v-html="renderedMarkdown || '...'"
+                    v-html="renderedMarkdown"
                   />
                   <!-- 普通翻译模式下保留原生纯文本排版 -->
                   <div
                     v-else
                     class="target-plain-output whitespace-pre-wrap text-justify select-text flex-grow"
-                    :class="{ 'is-placeholder': !replacedTranslationResult }"
                   >
-                    {{ replacedTranslationResult || '...' }}
+                    {{ replacedTranslationResult }}
                   </div>
                 </template>
               </template>
@@ -548,10 +631,10 @@ function handleApplyGrammar(corrected: string) {
             </DouButton>
             <div class="flex items-center gap-2">
               <SpeechButton
-                :text="replacedTranslationResult"
+                :text="actionOutputText"
                 :lang="isCurrentGrammar ? realSourceLanguage : realTargetLanguage"
               />
-              <CopyButton :text="replacedTranslationResult" />
+              <CopyButton :text="actionOutputText" />
             </div>
           </div>
         </section>
@@ -659,6 +742,19 @@ function handleApplyGrammar(corrected: string) {
   padding-block: 0.875rem;
   font-size: 1.25rem;
   line-height: 1.6;
+}
+
+.output-state-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 132px;
+  flex-grow: 1;
+  text-align: center;
+  padding-inline: 1rem;
+  user-select: none;
 }
 
 .target-plain-output {
