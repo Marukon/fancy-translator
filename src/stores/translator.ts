@@ -1,12 +1,13 @@
-import type { IgnoredGrammarEntry } from '@/utils/grammar-ignore.util'
-import type { GrammarAnalysisResult, GrammarIssue } from '@/utils/grammar.util'
+import type { IgnoredGrammarEntry } from '../utils/grammar-ignore.util'
+import type { GrammarAnalysisResult, GrammarIssue } from '../utils/grammar.util'
 import { useDebounceFn, useStorage, useThrottleFn } from '@vueuse/core'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isDictionaryCandidate, resolveDictionaryEntry } from '@/utils/dict.util'
-import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '@/utils/grammar-ignore.util'
-import { analyzeGrammar, applySingleGrammarIssue } from '@/utils/grammar.util'
+import { isDictionaryCandidate, resolveDictionaryEntry } from '../utils/dict.util'
+import { resolveManualSourceLanguage } from '../utils/error-recovery.util'
+import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '../utils/grammar-ignore.util'
+import { analyzeGrammar, applySingleGrammarIssue } from '../utils/grammar.util'
 
 export interface LanguageDetectionResult {
   detectedLanguage: string
@@ -294,76 +295,148 @@ export const useTranslatorStore = defineStore('translator', () => {
     translate(_sourceText.value)
   }
 
+  let initLanguageDetectorPromise: Promise<void> | null = null
+
   async function initLanguageDetector() {
-    // 当前已初始化，直接返回
-    if (languageDetectorStatus.value !== undefined) {
+    // 仅在已就绪或下载中时直接返回，允许从 error 状态重新初始化
+    if (languageDetectorStatus.value?.status === 'ready' || languageDetectorStatus.value?.status === 'downloading') {
       return
+    }
+    if (initLanguageDetectorPromise) {
+      return initLanguageDetectorPromise
     }
     const detectorAPI = getLanguageDetectorAPI()
     if (!detectorAPI) {
+      // 仅在浏览器完全缺失 API 时标记为不支持
       isLanguageDetectorSupported.value = false
+      languageDetectorStatus.value = undefined
       return
     }
-    try {
-      let availability: any = 'available'
-      if (typeof detectorAPI.availability === 'function') {
-        availability = await detectorAPI.availability()
-      } else if (typeof detectorAPI.capabilities === 'function') {
-        const caps = await detectorAPI.capabilities()
-        availability = caps.available
+    isLanguageDetectorSupported.value = true
+    languageDetectorStatus.value = undefined
+
+    initLanguageDetectorPromise = (async () => {
+      try {
+        let availability: any = 'available'
+        if (typeof detectorAPI.availability === 'function') {
+          availability = await detectorAPI.availability()
+        }
+        else if (typeof detectorAPI.capabilities === 'function') {
+          const caps = await detectorAPI.capabilities()
+          availability = caps.available
+        }
+        if (availability === 'unavailable' || availability === 'no') {
+          languageDetectorStatus.value = {
+            status: 'error',
+            error: new Error('LanguageDetector is unavailable'),
+          }
+          return
+        }
       }
-      if (availability === 'unavailable' || availability === 'no') {
-        isLanguageDetectorSupported.value = false
+      catch (error) {
         languageDetectorStatus.value = {
           status: 'error',
-          error: new Error('LanguageDetector is unavailable'),
+          error: error instanceof Error ? error : new Error(String(error)),
         }
         return
       }
-    }
-    catch (error) {
-      isLanguageDetectorSupported.value = false
       languageDetectorStatus.value = {
-        status: 'error',
-        error: error as Error,
+        status: 'downloading',
+        progress: 0,
+        error: undefined,
+        signal: undefined,
+        controller: undefined,
+        instance: undefined,
       }
-      return
+      try {
+        const controller = new AbortController()
+        languageDetectorStatus.value.signal = controller.signal
+        languageDetectorStatus.value.controller = controller
+        const createFn = typeof detectorAPI.create === 'function'
+          ? detectorAPI.create.bind(detectorAPI)
+          : (typeof detectorAPI.createDetector === 'function' ? detectorAPI.createDetector.bind(detectorAPI) : null)
+        if (!createFn) {
+          throw new Error('LanguageDetector create API is unavailable')
+        }
+        const instance = await createFn({
+          monitor(monitor: any) {
+            monitor.addEventListener('downloadprogress', (e: any) => {
+              if (languageDetectorStatus.value) {
+                languageDetectorStatus.value.progress = e.loaded || 0
+              }
+            })
+          },
+          // expectedInputLanguages: LANGUAGES,
+        })
+        if (languageDetectorStatus.value) {
+          languageDetectorStatus.value.instance = instance
+          languageDetectorStatus.value.status = 'ready'
+        }
+      }
+      catch (error) {
+        if (languageDetectorStatus.value) {
+          languageDetectorStatus.value.error = error instanceof Error ? error : new Error(String(error))
+          languageDetectorStatus.value.status = 'error'
+        }
+      }
+    })().finally(() => {
+      initLanguageDetectorPromise = null
+    })
+
+    return initLanguageDetectorPromise
+  }
+
+  async function retryLanguageDetector() {
+    languageDetectorStatus.value?.controller?.abort()
+    languageDetectorStatus.value = undefined
+    if (translateResult.value.error) {
+      translateResult.value = {
+        error: undefined,
+        result: translateResult.value.result,
+        duration: translateResult.value.duration,
+      }
     }
-    languageDetectorStatus.value = {
-      status: 'downloading',
-      progress: 0,
+    await initLanguageDetector()
+    const updatedStatus = languageDetectorStatus.value as LanguageDetectorStatusItem | undefined
+    if (updatedStatus?.status === 'ready' && _sourceText.value?.trim()) {
+      await translate(_sourceText.value)
+    }
+  }
+
+  function selectManualSourceLanguage(lang?: string) {
+    const chosenLang = lang && lang !== 'auto'
+      ? lang
+      : resolveManualSourceLanguage(_sourceText.value, _realSourceLanguage.value, _targetLanguage.value)
+
+    if (languageDetectorStatus.value?.status === 'error') {
+      languageDetectorStatus.value = undefined
+    }
+    if (translateResult.value.error) {
+      translateResult.value = {
+        error: undefined,
+        result: '',
+        duration: undefined,
+      }
+    }
+    sourceLanguage.value = chosenLang
+  }
+
+  async function retryTranslator() {
+    translateController.value?.abort()
+    translatorStatus.value?.instance?.destroy?.()
+    translatorStatus.value = undefined
+    translateResult.value = {
       error: undefined,
-      signal: undefined,
-      controller: undefined,
-      instance: undefined,
+      result: '',
+      duration: undefined,
     }
-    try {
+    if (_sourceText.value?.trim()) {
+      await translate(_sourceText.value)
+    }
+    else if (_realSourceLanguage.value) {
       const controller = new AbortController()
-      languageDetectorStatus.value.signal = controller.signal
-      languageDetectorStatus.value.controller = controller
-      const createFn = typeof detectorAPI.create === 'function'
-        ? detectorAPI.create.bind(detectorAPI)
-        : (typeof detectorAPI.createDetector === 'function' ? detectorAPI.createDetector.bind(detectorAPI) : null)
-      const instance = await createFn({
-        monitor(monitor: any) {
-          monitor.addEventListener('downloadprogress', (e: any) => {
-            if (languageDetectorStatus.value) {
-              languageDetectorStatus.value.progress = e.loaded || 0
-            }
-          })
-        },
-        // expectedInputLanguages: LANGUAGES,
-      })
-      if (languageDetectorStatus.value) {
-        languageDetectorStatus.value.instance = instance
-        languageDetectorStatus.value.status = 'ready'
-      }
-    }
-    catch (error) {
-      if (languageDetectorStatus.value) {
-        languageDetectorStatus.value.error = error as Error
-        languageDetectorStatus.value.status = 'error'
-      }
+      translateController.value = controller
+      await initTranslator(controller.signal).catch(() => {})
     }
   }
 
@@ -735,6 +808,7 @@ export const useTranslatorStore = defineStore('translator', () => {
 
     let bestPair = langCandidates[0]
     let status: any = 'unavailable'
+    let lastAvailabilityError: Error | undefined
 
     for (const pair of langCandidates) {
       try {
@@ -743,15 +817,20 @@ export const useTranslatorStore = defineStore('translator', () => {
             sourceLanguage: pair.src,
             targetLanguage: pair.tgt,
           })
-        } else if (typeof translatorAPI.capabilities === 'function') {
+        }
+        else if (typeof translatorAPI.capabilities === 'function') {
           const caps = await translatorAPI.capabilities()
           status = caps.available
         }
         if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
           bestPair = pair
+          lastAvailabilityError = undefined
           break
         }
-      } catch (e) {}
+      }
+      catch (e) {
+        lastAvailabilityError = e instanceof Error ? e : new Error(String(e))
+      }
     }
 
     if (signal.aborted) {
@@ -763,7 +842,7 @@ export const useTranslatorStore = defineStore('translator', () => {
         sourceLanguage: currentSourceLang,
         targetLanguage: currentTargetLang,
         status: 'error',
-        error: new Error(t('lang_pair_not_supported', {
+        error: lastAvailabilityError || new Error(t('lang_pair_not_supported', {
           sourceLang: currentSourceLang,
           targetLang: currentTargetLang,
         })),
@@ -951,6 +1030,10 @@ export const useTranslatorStore = defineStore('translator', () => {
     isCurrentDictionary,
     isCurrentGrammar,
     translate,
+    initLanguageDetector,
+    retryLanguageDetector,
+    retryTranslator,
+    selectManualSourceLanguage,
   }
 })
 

@@ -1,5 +1,5 @@
 {
-  "browser_not_support": "不支持当前浏览器，请尝试使用 Google Chrome 138 及以上的版本",
+  "browser_not_support": "不支持当前浏览器，请尝试使用 Microsoft Edge 138+ 或 Google Chrome 138+ 版本",
   "input_placeholder": "请输入需要翻译的文本",
   "translate_result": "翻译结果",
   "language_detection_confidence": "语言检测置信度",
@@ -116,5 +116,33 @@
     "message": "有新内容可用，点击刷新按钮进行更新",
     "reload": "刷新",
     "close": "关闭"
+  },
+  "recovery": {
+    "browser_unsupported_title": "当前浏览器暂不支持端侧翻译",
+    "detector_unavailable_title": "自动语言检测暂时不可用",
+    "detector_unavailable_guidance": "你可以重试初始化语言检测模型，或手动选择源语言继续翻译。",
+    "detector_load_failed_guidance": "语言检测模型加载失败。请检查网络后重试，或手动选择源语言继续翻译。",
+    "translator_load_failed_guidance": "端侧翻译模型加载失败。你输入的文本已保留，点击「重试」即可重新加载。",
+    "lang_pair_unsupported_title": "当前语言对暂不可用",
+    "lang_pair_unsupported_guidance": "浏览器暂未支持或尚未就绪该语言对。你可以切换语言组合，或点击「重试」。",
+    "network_download_title": "模型下载中断",
+    "network_download_guidance": "网络连接异常导致端侧模型下载失败。请检查网络后点击「重试」。",
+    "storage_quota_title": "本地存储空间不足",
+    "storage_quota_guidance": "设备可用磁盘空间不足，无法下载端侧模型。请清理部分空间后点击「重试」。",
+    "user_gesture_title": "请点击「重试」以开始下载模型",
+    "user_gesture_guidance": "浏览器要求由用户主动点击触发端侧 AI 模型下载。",
+    "aborted_title": "模型加载已中断",
+    "aborted_guidance": "上一次模型加载请求已取消。点击「重试」即可重新开始，输入内容不会丢失。",
+    "clipboard_permission_title": "剪贴板访问已被阻止",
+    "clipboard_permission_guidance": "请在浏览器中允许剪贴板权限，或点击输入框按 Ctrl+V（macOS 按 Cmd+V）粘贴。",
+    "clipboard_unavailable_title": "暂不支持一键粘贴",
+    "clipboard_unavailable_guidance": "当前浏览器环境无法读取剪贴板，请点击输入框按 Ctrl+V（macOS 按 Cmd+V）粘贴。",
+    "unknown_title": "操作出现异常",
+    "unknown_guidance": "发生了意外错误。你输入的文本已保留，点击「重试」即可重新尝试。",
+    "action_retry": "重试",
+    "action_retrying": "正在重试...",
+    "action_open_grammar": "前往语法和润色",
+    "action_select_manual_lang": "手动选择源语言",
+    "technical_details": "技术详情"
   }
 }

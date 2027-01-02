@@ -1,5 +1,5 @@
 {
-  "browser_not_support": "Current browser is not supported. Please try using Google Chrome version 138 or above",
+  "browser_not_support": "Current browser is not supported. Please try using Microsoft Edge 138+ or Google Chrome 138+.",
   "input_placeholder": "Please enter text to translate",
   "translate_result": "Translation Result",
   "language_detection_confidence": "Language Detection Confidence",
@@ -116,5 +116,33 @@
     "message": "New content available, click on reload button to update.",
     "reload": "Reload",
     "close": "Close"
+  },
+  "recovery": {
+    "browser_unsupported_title": "On-device translation is unavailable in this browser",
+    "detector_unavailable_title": "Automatic language detection is currently unavailable",
+    "detector_unavailable_guidance": "You can retry initializing the language detector, or select a source language manually to continue translating.",
+    "detector_load_failed_guidance": "The language detection model could not be loaded. Check your connection and retry, or choose a source language manually.",
+    "translator_load_failed_guidance": "The on-device translation model failed to load. Your input is preserved — click Retry to try again.",
+    "lang_pair_unsupported_title": "Language pair is currently unavailable",
+    "lang_pair_unsupported_guidance": "This browser may not support or have downloaded this language pair yet. Try switching languages or click Retry.",
+    "network_download_title": "Model download interrupted",
+    "network_download_guidance": "A network issue prevented the on-device model from downloading. Check your connection and click Retry.",
+    "storage_quota_title": "Not enough local storage for model",
+    "storage_quota_guidance": "Your device does not have enough free storage space to download the on-device model. Free up some disk space and click Retry.",
+    "user_gesture_title": "Click Retry to start model download",
+    "user_gesture_guidance": "Your browser requires a direct button click before downloading on-device AI models.",
+    "aborted_title": "Model loading was interrupted",
+    "aborted_guidance": "The previous model loading request was canceled. Click Retry to start again without losing your text.",
+    "clipboard_permission_title": "Clipboard access was blocked",
+    "clipboard_permission_guidance": "Allow clipboard permission in your browser, or click the text box and press Ctrl+V (Cmd+V on macOS) to paste.",
+    "clipboard_unavailable_title": "Quick paste is unavailable",
+    "clipboard_unavailable_guidance": "Your browser does not allow reading the clipboard here. Click the text box and press Ctrl+V (Cmd+V on macOS) to paste.",
+    "unknown_title": "Something went wrong",
+    "unknown_guidance": "An unexpected error occurred. Your input is safe — click Retry to try again.",
+    "action_retry": "Retry",
+    "action_retrying": "Retrying...",
+    "action_open_grammar": "Open Grammar & Polish",
+    "action_select_manual_lang": "Choose language manually",
+    "technical_details": "Technical details"
   }
 }
