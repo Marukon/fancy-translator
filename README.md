@@ -28,7 +28,7 @@ Fancy Translator 是一个**完全在浏览器本地运行**的翻译工具。�
 
 - 使用 `Translator` / `LanguageDetector` API，**语言检测与双向翻译**全部在本地设备运行。
 - 同时兼容 **`zh`** 与 **`zh-Hans`** 两种语言代码，通过能力探测自动协商最匹配的语言对。
-- 同时兼容旧版 `capabilities()` 与新版 `availability()` 接口，以及 `ai.translator` / `translation.createTranslator` 等命名空间。
+- 基于 Chrome 138+ / Edge 138+ 标准 `Translator` / `LanguageDetector` 的 `availability()` 与 `create()` 接口。
 - 所有实例创建、能力探测、实例销毁调用均做了**防御性保护**，在各类 Edge / Chrome 版本上不会因 API 缺失而崩溃。
 
 ### 2. 多标签工作区与工作模式
@@ -63,8 +63,8 @@ Fancy Translator 是一个**完全在浏览器本地运行**的翻译工具。�
 > 这是本项目改造的重点方向之一。
 
 - **语言代码兼容**：在 `zh` 与 `zh-Hans` 之间做候选探测，谁可用就用谁。
-- **可用性状态兼容**：同时识别 `available` / `readily` / `downloadable` / `downloading` / `after-download` / `unavailable` / `no`。
-- **API 命名空间兼容**：探测 `translation` / `translator` 等多种命名空间与两种工厂方法名。
+- **标准可用性状态处理**：基于 `availability()` 处理 `available` / `downloadable` / `downloading` / `unavailable` 状态。
+- **标准全局 API 接入**：直接使用标准 `Translator` / `LanguageDetector` / `LanguageModel` / `Proofreader` 全局接口并做好防御性判断。
 - **流式读取兼容**：`translateStreaming()` 的返回值同时支持 `ReadableStream`、异步迭代器与纯字符串三种形态，覆盖不同浏览器版本的实现差异。
 - **模型预热**：页面加载后台预热 `en → zh-Hans` 翻译器与语言检测器，首次翻译近乎瞬时完成。
 - **PWA 支持**：已配置 `manifest`、图标与应用名，可直接从 Edge 地址栏安装为桌面应用（应用 → 将此站点作为应用安装）。

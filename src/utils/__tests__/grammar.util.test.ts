@@ -373,4 +373,60 @@ describe('Grammar Engine — Proofreader Stacking & Back-Translate Semantic Guar
     expect(rNeg.correctedText).toBe('I do not want to leave early.')
     expect(rNeg.engine).toBe('local-rules')
   })
+
+  it('uses globalThis.LanguageModel when availability() returns available and falls back when unavailable', async () => {
+    const prevLanguageModel = globalThis.LanguageModel
+    const prevProofreader = globalThis.Proofreader
+
+    globalThis.Proofreader = {
+      availability: async () => 'unavailable',
+      create: async () => {
+        throw new Error('Proofreader.create should not be called when unavailable')
+      },
+    }
+
+    globalThis.LanguageModel = {
+      availability: async () => 'available',
+      create: async () => ({
+        prompt: async () => JSON.stringify({
+          correctedText: 'He goes to school every day.',
+          issues: [
+            {
+              category: 'grammar',
+              original: 'go',
+              suggestion: 'goes',
+              reason: 'Third-person singular verb agreement.',
+            },
+          ],
+        }),
+        destroy: () => {},
+      }),
+    }
+
+    try {
+      const res = await analyzeGrammar('He go to school every day.', {
+        checkGrammar: true,
+        checkIdiomatic: false,
+        enableHarper: false,
+        uiLocale: 'en-US',
+      })
+      expect(res.engine).toBe('browser-ai')
+      expect(res.correctedText).toBe('He goes to school every day.')
+      expect(res.issues.length).toBeGreaterThan(0)
+    }
+    finally {
+      if (prevLanguageModel === undefined) {
+        delete globalThis.LanguageModel
+      }
+      else {
+        globalThis.LanguageModel = prevLanguageModel
+      }
+      if (prevProofreader === undefined) {
+        delete globalThis.Proofreader
+      }
+      else {
+        globalThis.Proofreader = prevProofreader
+      }
+    }
+  })
 })

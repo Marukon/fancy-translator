@@ -3,7 +3,7 @@
  * 基于 MDN 文档: https://developer.mozilla.org/en-US/docs/Web/API/LanguageDetector
  */
 declare interface Window {
-  LanguageDetector: LanguageDetector
+  LanguageDetector?: LanguageDetector
 }
 
 /**
@@ -149,3 +149,6 @@ declare interface LanguageDetectorInstance {
    */
   measureInputUsage: (text: string, options?: LanguageDetectorDetectOptions) => Promise<number>
 }
+
+// eslint-disable-next-line ts/no-redeclare
+declare var LanguageDetector: LanguageDetector | undefined // oxlint-disable-line no-var, vars-on-top

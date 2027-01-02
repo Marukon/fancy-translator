@@ -28,7 +28,7 @@ Fancy Translator is a translation tool that runs **entirely in your browser**. B
 
 - Uses `Translator` / `LanguageDetector` API, with **language detection + bidirectional translation** running locally on device.
 - Supports both the **`zh`** and **`zh-Hans`** language codes, and automatically negotiates the best matching pair by capability probing.
-- Supports the older `capabilities()` and the newer `availability()` APIs simultaneously, plus `ai.translator` / `translation.createTranslator` style namespaces.
+- Uses the standard `availability()` and `create()` APIs on `Translator` and `LanguageDetector` (Chrome 138+ / Edge 138+).
 - All instance creation, capability probing and destruction calls are **defensively guarded** so third-party Edge/Chrome versions will not crash the page.
 
 ### 2. Multi-tab workspace & work modes
@@ -63,8 +63,8 @@ Switching tabs, modes, or switches **re-runs analysis** immediately with no need
 > This is one of the main focuses of this fork.
 
 - **Language code compatibility**: probes candidates between `zh` and `zh-Hans`; whichever pair the current browser reports as available wins.
-- **Availability status compatibility**: recognizes `available` / `readily` / `downloadable` / `downloading` / `after-download` / `unavailable` / `no` at once.
-- **API namespace compatibility**: probes `Translation`-like namespaces (translation / translator) and both factory method names.
+- **Standard availability states**: handles `available` / `downloadable` / `downloading` / `unavailable` states returned by `availability()`.
+- **Standard Built-in AI globals**: uses `Translator`, `LanguageDetector`, `LanguageModel`, and `Proofreader` directly with defensive checks for Chrome 138+ and Edge 138+.
 - **Stream reading compatibility**: `translateStreaming()` results are consumed as `ReadableStream`, async iterator, or plain string, covering implementation differences across browser versions.
 - **Model preload**: after page load, the `en → zh-Hans` translator and the language detector are warmed up in the background, making the first translation nearly instant.
 - **PWA support**: `manifest`, icons and app name are all configured, so it can be installed to desktop from the Edge address bar (App → Install this site as an app).

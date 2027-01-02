@@ -3,7 +3,7 @@
  * 基于 MDN 文档: https://developer.mozilla.org/en-US/docs/Web/API/Translator
  */
 interface Window {
-  Translator: Translator
+  Translator?: Translator
 }
 
 /**
@@ -136,3 +136,6 @@ declare interface TranslatorInstance {
    */
   translateStreaming: (text: string, options?: TranslatorOperationOptions) => ReadableStream<string>
 }
+
+// eslint-disable-next-line ts/no-redeclare
+declare var Translator: Translator | undefined // oxlint-disable-line no-var, vars-on-top

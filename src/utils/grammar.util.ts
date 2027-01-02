@@ -4315,7 +4315,7 @@ async function tryBrowserProofreader(
   text: string,
   options: GrammarAnalyzeOptions,
 ): Promise<{ correctedText: string, issues: GrammarIssue[] } | null> {
-  const proofreaderAPI = (globalThis as any).Proofreader || (globalThis as any).ai?.proofreader
+  const proofreaderAPI = globalThis.Proofreader
   if (!proofreaderAPI || typeof proofreaderAPI.create !== 'function') {
     return null
   }
@@ -4325,19 +4325,19 @@ async function tryBrowserProofreader(
       : (/[\u4E00-\u9FFF]/.test(text) ? 'zh' : 'en')
 
     if (typeof proofreaderAPI.availability === 'function') {
-      let avail: any
+      let avail: ProofreaderAvailability | null
       try {
         avail = await proofreaderAPI.availability({ expectedInputLanguages: [lang] })
       }
       catch {
         avail = await proofreaderAPI.availability()
       }
-      if (avail !== 'available' && avail !== 'readily') {
+      if (avail !== 'available') {
         return null
       }
     }
 
-    let instance: any
+    let instance: ProofreaderInstance
     try {
       instance = await proofreaderAPI.create({
         expectedInputLanguages: [lang],
@@ -4445,8 +4445,7 @@ async function tryBrowserLanguageModel(
   text: string,
   options: GrammarAnalyzeOptions,
 ): Promise<GrammarAnalysisResult | null> {
-  const aiObj = (globalThis as any).ai
-  const lm = (globalThis as any).LanguageModel || aiObj?.languageModel
+  const lm = globalThis.LanguageModel
   if (!lm || typeof lm.create !== 'function') {
     return null
   }
@@ -4454,13 +4453,7 @@ async function tryBrowserLanguageModel(
   try {
     if (typeof lm.availability === 'function') {
       const avail = await lm.availability()
-      if (avail !== 'available' && avail !== 'readily') {
-        return null
-      }
-    }
-    else if (typeof lm.capabilities === 'function') {
-      const caps = await lm.capabilities()
-      if (caps?.available !== 'readily' && caps?.available !== 'available') {
+      if (avail !== 'available') {
         return null
       }
     }

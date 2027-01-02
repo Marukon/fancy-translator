@@ -169,8 +169,7 @@ async function streamFromBrowserAi(
   prompt: string,
   options: DictionaryOptions,
 ): Promise<string> {
-  const aiObj = (globalThis as any).ai
-  const lm = aiObj?.languageModel || (globalThis as any).LanguageModel
+  const lm = globalThis.LanguageModel
   if (!lm || typeof lm.create !== 'function') {
     throw new Error('未启用浏览器端 Prompt API')
   }
