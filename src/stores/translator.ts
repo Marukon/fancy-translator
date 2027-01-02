@@ -6,7 +6,10 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isDictionaryCandidate, resolveDictionaryEntry } from '@/utils/dict.util'
 import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '@/utils/grammar-ignore.util'
-import { analyzeGrammar, applySingleGrammarIssue } from '@/utils/grammar.util'
+import { createCachedModuleLoader } from '@/utils/module-loader.util'
+
+const loadGrammarUtil = createCachedModuleLoader(() => import('@/utils/grammar.util'))
+const loadGrammarResultComponent = createCachedModuleLoader(() => import('@/components/GrammarResult.vue'))
 
 export interface LanguageDetectionResult {
   detectedLanguage: string
@@ -35,16 +38,22 @@ export interface LanguageDetectorStatusItem {
 }
 
 function getTranslatorAPI(): any {
-  if (typeof (globalThis as any).Translator !== 'undefined') return (globalThis as any).Translator
-  if (typeof (globalThis as any).translation?.createTranslator !== 'undefined') return (globalThis as any).translation
-  if (typeof (globalThis as any).ai?.translator !== 'undefined') return (globalThis as any).ai.translator
+  if (typeof (globalThis as any).Translator !== 'undefined')
+    return (globalThis as any).Translator
+  if (typeof (globalThis as any).translation?.createTranslator !== 'undefined')
+    return (globalThis as any).translation
+  if (typeof (globalThis as any).ai?.translator !== 'undefined')
+    return (globalThis as any).ai.translator
   return null
 }
 
 function getLanguageDetectorAPI(): any {
-  if (typeof (globalThis as any).LanguageDetector !== 'undefined') return (globalThis as any).LanguageDetector
-  if (typeof (globalThis as any).translation?.createDetector !== 'undefined') return (globalThis as any).translation
-  if (typeof (globalThis as any).ai?.languageDetector !== 'undefined') return (globalThis as any).ai.languageDetector
+  if (typeof (globalThis as any).LanguageDetector !== 'undefined')
+    return (globalThis as any).LanguageDetector
+  if (typeof (globalThis as any).translation?.createDetector !== 'undefined')
+    return (globalThis as any).translation
+  if (typeof (globalThis as any).ai?.languageDetector !== 'undefined')
+    return (globalThis as any).ai.languageDetector
   return null
 }
 
@@ -65,13 +74,25 @@ export const useTranslatorStore = defineStore('translator', () => {
   const ignoredGrammarEntries = useStorage<IgnoredGrammarEntry[]>(GRAMMAR_IGNORED_STORAGE_KEY, [])
   const ignoredGrammarKeySet = computed(() => new Set(ignoredGrammarEntries.value.map(item => item.key)))
 
+  function preloadGrammar() {
+    void loadGrammarUtil().catch(() => {})
+    void loadGrammarResultComponent().catch(() => {})
+  }
+
   // 兼容旧版本将 grammar 存在 translationMode 中的本地存储
   if ((translationMode.value as string) === 'grammar') {
     activeTab.value = 'grammar'
     translationMode.value = 'auto'
   }
 
+  if (activeTab.value === 'grammar') {
+    preloadGrammar()
+  }
+
   function switchTab(tab: 'translate' | 'grammar') {
+    if (tab === 'grammar') {
+      preloadGrammar()
+    }
     if (activeTab.value === tab) {
       return
     }
@@ -79,6 +100,7 @@ export const useTranslatorStore = defineStore('translator', () => {
   }
 
   function sendToGrammarTab(text?: string) {
+    preloadGrammar()
     if (text?.trim()) {
       _sourceText.value = text.trim()
     }
@@ -143,9 +165,20 @@ export const useTranslatorStore = defineStore('translator', () => {
     }
   }
 
-  function acceptSingleGrammarIssue(issue: GrammarIssue) {
+  async function acceptSingleGrammarIssue(issue: GrammarIssue) {
     const currentText = _sourceText.value
     if (!currentText) {
+      return
+    }
+    let applySingleGrammarIssue: (typeof import('@/utils/grammar.util'))['applySingleGrammarIssue']
+    try {
+      ({ applySingleGrammarIssue } = await loadGrammarUtil())
+    }
+    catch (error) {
+      console.error('[Grammar] Failed to load grammar engine:', error)
+      return
+    }
+    if (_sourceText.value !== currentText) {
       return
     }
     // 对齐 analyzeGrammar 内部的 trim 偏移
@@ -216,9 +249,12 @@ export const useTranslatorStore = defineStore('translator', () => {
   })
 
   const resolvedMode = computed<'translate' | 'dictionary' | 'grammar'>(() => {
-    if (activeTab.value === 'grammar') return 'grammar'
-    if (translationMode.value === 'dictionary') return 'dictionary'
-    if (translationMode.value === 'translate') return 'translate'
+    if (activeTab.value === 'grammar')
+      return 'grammar'
+    if (translationMode.value === 'dictionary')
+      return 'dictionary'
+    if (translationMode.value === 'translate')
+      return 'translate'
     const effectiveSource = _sourceLanguage.value === 'auto'
       ? _realSourceLanguage.value
       : _sourceLanguage.value
@@ -308,7 +344,8 @@ export const useTranslatorStore = defineStore('translator', () => {
       let availability: any = 'available'
       if (typeof detectorAPI.availability === 'function') {
         availability = await detectorAPI.availability()
-      } else if (typeof detectorAPI.capabilities === 'function') {
+      }
+      else if (typeof detectorAPI.capabilities === 'function') {
         const caps = await detectorAPI.capabilities()
         availability = caps.available
       }
@@ -468,6 +505,7 @@ export const useTranslatorStore = defineStore('translator', () => {
 
     if (activeTab.value === 'grammar') {
       try {
+        const grammarUtilPromise = loadGrammarUtil()
         if (sourceLanguage === 'auto') {
           if (languageDetectorStatus.value?.instance) {
             const detected = await languageDetectorStatus.value.instance.detect(text, {
@@ -484,6 +522,11 @@ export const useTranslatorStore = defineStore('translator', () => {
           }
         }
         _realSourceLanguage.value = sourceLanguage
+
+        const { analyzeGrammar } = await grammarUtilPromise
+        if (isOutdated()) {
+          return
+        }
 
         const res = await analyzeGrammar(text, {
           checkGrammar: grammarCheckErrors.value,
@@ -623,21 +666,24 @@ export const useTranslatorStore = defineStore('translator', () => {
           targetLangName,
           signal: controller.signal,
           onChunk: (chunk) => {
-            if (isOutdated()) return
+            if (isOutdated())
+              return
             translateResult.value.result = chunk
             translateResult.value.duration = performance.now() - start
           },
           translatorTranslate: helperTranslate,
         })
 
-        if (isOutdated()) return
+        if (isOutdated())
+          return
         translateResult.value.result = res
         translateResult.value.duration = performance.now() - start
         isTranslating.value = false
         return
       }
       catch (error) {
-        if (isOutdated()) return
+        if (isOutdated())
+          return
         translateResult.value = {
           error: error as Error,
           result: '',
@@ -671,31 +717,39 @@ export const useTranslatorStore = defineStore('translator', () => {
         if (streamResult && typeof streamResult.then === 'function') {
           streamResult = await streamResult
         }
-        if (isOutdated()) return
+        if (isOutdated())
+          return
 
         if (streamResult && typeof streamResult.getReader === 'function') {
           const reader = streamResult.getReader()
           while (true) {
-            if (isOutdated()) return
+            if (isOutdated())
+              return
             const { done, value } = await reader.read()
-            if (done) break
+            if (done)
+              break
             translateResult.value.result += (typeof value === 'string' ? value : '')
             translateResult.value.duration = performance.now() - start
           }
-        } else if (streamResult && typeof streamResult[Symbol.asyncIterator] === 'function') {
+        }
+        else if (streamResult && typeof streamResult[Symbol.asyncIterator] === 'function') {
           for await (const chunk of streamResult) {
-            if (isOutdated()) return
+            if (isOutdated())
+              return
             translateResult.value.result += (typeof chunk === 'string' ? chunk : '')
             translateResult.value.duration = performance.now() - start
           }
-        } else {
+        }
+        else {
           translateResult.value.result = String(streamResult || '')
         }
-      } else if (typeof instance.translate === 'function') {
+      }
+      else if (typeof instance.translate === 'function') {
         const fullText = await instance.translate(text.trim().replace(/\n/g, '<br>'), {
           signal: controller.signal,
         })
-        if (isOutdated()) return
+        if (isOutdated())
+          return
         translateResult.value.result = fullText
         translateResult.value.duration = performance.now() - start
       }
@@ -743,7 +797,8 @@ export const useTranslatorStore = defineStore('translator', () => {
             sourceLanguage: pair.src,
             targetLanguage: pair.tgt,
           })
-        } else if (typeof translatorAPI.capabilities === 'function') {
+        }
+        else if (typeof translatorAPI.capabilities === 'function') {
           const caps = await translatorAPI.capabilities()
           status = caps.available
         }
@@ -751,7 +806,8 @@ export const useTranslatorStore = defineStore('translator', () => {
           bestPair = pair
           break
         }
-      } catch (e) {}
+      }
+      catch (e) {}
     }
 
     if (signal.aborted) {
@@ -851,7 +907,8 @@ export const useTranslatorStore = defineStore('translator', () => {
             sourceLanguage: pair.src,
             targetLanguage: pair.tgt,
           })
-        } else if (typeof translatorAPI.capabilities === 'function') {
+        }
+        else if (typeof translatorAPI.capabilities === 'function') {
           const caps = await translatorAPI.capabilities()
           status = caps.available
         }
@@ -859,7 +916,8 @@ export const useTranslatorStore = defineStore('translator', () => {
           bestPair = pair
           break
         }
-      } catch (_e) {}
+      }
+      catch (_e) {}
     }
 
     if (status === 'unavailable' || status === 'no') {
@@ -870,7 +928,8 @@ export const useTranslatorStore = defineStore('translator', () => {
       const createFn = typeof translatorAPI.create === 'function'
         ? translatorAPI.create.bind(translatorAPI)
         : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
-      if (!createFn) return
+      if (!createFn)
+        return
 
       const instance = await createFn({
         sourceLanguage: bestPair.src,
@@ -896,11 +955,13 @@ export const useTranslatorStore = defineStore('translator', () => {
           instance,
         }
         console.log('[Translator] Preloaded en→zh-Hans translator instance')
-      } else {
+      }
+      else {
         // 已有实例，销毁预热的实例
         instance.destroy?.()
       }
-    } catch (e) {
+    }
+    catch (e) {
       console.warn('[Translator] Preload failed (non-blocking):', e)
     }
   }
@@ -933,6 +994,7 @@ export const useTranslatorStore = defineStore('translator', () => {
     supportMoreLanguages,
     activeTab,
     switchTab,
+    preloadGrammar,
     sendToGrammarTab,
     translationMode,
     dictShowPhonetics,
