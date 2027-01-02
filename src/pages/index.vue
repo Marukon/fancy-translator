@@ -2,12 +2,11 @@
 import type { HistoryItem } from '@/stores/history'
 import { useStorage, useTextareaAutosize } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DouButton from '@/components/base/DouButton.vue'
 import DouProgress from '@/components/base/DouProgress.vue'
 import CopyButton from '@/components/CopyButton.vue'
-import GrammarResult from '@/components/GrammarResult.vue'
 import HistoryDrawer from '@/components/HistoryDrawer.vue'
 import ModeSelect from '@/components/ModeSelect.vue'
 import SourceSelect from '@/components/SourceSelect.vue'
@@ -18,6 +17,8 @@ import { useHistoryStore } from '@/stores/history'
 import { useTranslatorStore } from '@/stores/translator'
 import { renderMarkdown } from '@/utils/markdown.util'
 import { cleanPdfText } from '@/utils/text.util'
+
+const GrammarResult = defineAsyncComponent(() => import('@/components/GrammarResult.vue'))
 
 const displayName = useDisplayName()
 

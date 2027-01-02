@@ -6,7 +6,7 @@ import { useTranslatorStore } from '@/stores/translator'
 const { t } = useI18n()
 const translatorStore = useTranslatorStore()
 const { activeTab } = storeToRefs(translatorStore)
-const { switchTab } = translatorStore
+const { switchTab, preloadGrammar } = translatorStore
 
 function handleTabKeydown(e: KeyboardEvent) {
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -50,6 +50,8 @@ function handleTabKeydown(e: KeyboardEvent) {
       :tabindex="activeTab === 'grammar' ? 0 : -1"
       class="workspace-tab"
       :class="{ 'is-active is-grammar': activeTab === 'grammar' }"
+      @pointerenter="preloadGrammar"
+      @focus="preloadGrammar"
       @click="switchTab('grammar')"
     >
       <span class="i-mingcute-sparkles-2-line text-sm md:text-base" aria-hidden="true" />
