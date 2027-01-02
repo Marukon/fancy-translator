@@ -26,3 +26,28 @@ export function cleanPdfText(text: string): string {
     .filter(Boolean)
     .join('\n\n')
 }
+
+/**
+ * 在已有文本的选区位置插入新文本，返回拼接结果与插入后的光标位置。
+ */
+export function insertTextAtSelection(
+  currentText: string,
+  insertText: string,
+  selectionStart?: number | null,
+  selectionEnd?: number | null,
+): { value: string, caret: number } {
+  const len = currentText.length
+  const rawStart = typeof selectionStart === 'number' && !Number.isNaN(selectionStart)
+    ? selectionStart
+    : len
+  const rawEnd = typeof selectionEnd === 'number' && !Number.isNaN(selectionEnd)
+    ? selectionEnd
+    : rawStart
+
+  const start = Math.max(0, Math.min(rawStart, len))
+  const end = Math.max(start, Math.min(rawEnd, len))
+  const value = currentText.slice(0, start) + insertText + currentText.slice(end)
+  const caret = start + insertText.length
+
+  return { value, caret }
+}

@@ -1,12 +1,13 @@
-import type { IgnoredGrammarEntry } from '@/utils/grammar-ignore.util'
-import type { GrammarAnalysisResult, GrammarIssue } from '@/utils/grammar.util'
+import type { IgnoredGrammarEntry } from '../utils/grammar-ignore.util'
+import type { GrammarAnalysisResult, GrammarIssue } from '../utils/grammar.util'
 import { useDebounceFn, useStorage, useThrottleFn } from '@vueuse/core'
 import { acceptHMRUpdate, defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isDictionaryCandidate, resolveDictionaryEntry } from '@/utils/dict.util'
-import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '@/utils/grammar-ignore.util'
-import { analyzeGrammar, applySingleGrammarIssue } from '@/utils/grammar.util'
+import { LANGUAGES } from '../constants/lang'
+import { isDictionaryCandidate, resolveDictionaryEntry } from '../utils/dict.util'
+import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '../utils/grammar-ignore.util'
+import { analyzeGrammar, applySingleGrammarIssue } from '../utils/grammar.util'
 
 export interface LanguageDetectionResult {
   detectedLanguage: string
@@ -172,9 +173,15 @@ export const useTranslatorStore = defineStore('translator', () => {
     translate(_sourceText.value)
   })
 
+  let suppressTabModeWatch = false
+
   watch([activeTab, translationMode, dictShowPhonetics, dictShowExamples, grammarCheckErrors, grammarCheckIdiomatic], () => {
     if (activeTab.value !== 'grammar') {
       grammarResult.value = undefined
+    }
+    if (suppressTabModeWatch) {
+      suppressTabModeWatch = false
+      return
     }
     if (_sourceText.value?.trim()) {
       translate(_sourceText.value)
@@ -291,6 +298,67 @@ export const useTranslatorStore = defineStore('translator', () => {
       initLanguageDetector()
     }
 
+    translate(_sourceText.value)
+  }
+
+  function normalizeHistoryLanguage(lang: string | undefined, role: 'source' | 'target'): string {
+    const fallback = role === 'source'
+      ? (isLanguageDetectorSupported.value ? 'auto' : 'zh-Hans')
+      : (supportMoreLanguages.value ? 'zh-Hans' : 'auto')
+
+    const raw = lang?.trim()
+    if (!raw || raw === 'und') {
+      return fallback
+    }
+    if (raw === 'auto') {
+      return role === 'source' && !isLanguageDetectorSupported.value ? 'zh-Hans' : 'auto'
+    }
+
+    if (!supportMoreLanguages.value) {
+      const lower = raw.toLowerCase()
+      if (lower === 'zh' || lower.startsWith('zh-')) {
+        return 'zh-Hans'
+      }
+      if (lower === 'en' || lower.startsWith('en-')) {
+        return 'en'
+      }
+      return fallback
+    }
+
+    const normalized = raw === 'zh' ? 'zh-Hans' : raw
+    if (LANGUAGES.includes(normalized)) {
+      return normalized
+    }
+    return fallback
+  }
+
+  function restoreFromHistory(params: {
+    sourceText: string
+    sourceLang?: string
+    targetLang?: string
+  }) {
+    firstTime = false
+    if (activeTab.value !== 'translate') {
+      suppressTabModeWatch = true
+      activeTab.value = 'translate'
+      grammarResult.value = undefined
+    }
+
+    const nextSource = normalizeHistoryLanguage(params.sourceLang, 'source')
+    const nextTarget = normalizeHistoryLanguage(params.targetLang, 'target')
+
+    _sourceLanguage.value = nextSource
+    _targetLanguage.value = nextTarget
+
+    if (_sourceLanguage.value !== 'auto') {
+      _realSourceLanguage.value = _sourceLanguage.value
+    }
+    else {
+      _realSourceLanguage.value = ''
+      initLanguageDetector()
+    }
+
+    _sourceText.value = params.sourceText
     translate(_sourceText.value)
   }
 
@@ -934,6 +1002,7 @@ export const useTranslatorStore = defineStore('translator', () => {
     activeTab,
     switchTab,
     sendToGrammarTab,
+    restoreFromHistory,
     translationMode,
     dictShowPhonetics,
     dictShowExamples,

@@ -116,3 +116,47 @@ export function renderMarkdown(rawText: string): string {
 
   return renderedBlocks.join('')
 }
+
+/**
+ * 将 Markdown 文本清洗为适合朗读（SpeechSynthesis）与纯文本复制的可读纯文本，
+ * 去除 Markdown 标记符号（#、**、*、__、_、`、~~、>、列表符、分隔线）与装饰性 Emoji 图标。
+ */
+export function stripMarkdownToPlainText(rawText: string): string {
+  if (!rawText) {
+    return ''
+  }
+
+  return rawText
+    .replace(/\r\n?/g, '\n')
+    // 移除水平分割线
+    .replace(/^[ \t]*(?:---|\*\*\*|___)[ \t]*$/gm, '')
+    // 移除标题前缀 (#, ##, ...)
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    // 移除引用前缀 (>)
+    .replace(/^[ \t]*>[ \t]?/gm, '')
+    // 移除无序列表前缀 (-, *, •)
+    .replace(/^[ \t]*[-*•][ \t]+/gm, '')
+    // 将链接 [label](url) 转为 label
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    // 去除行内代码反引号
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/`/g, '')
+    // 去除粗体与删除线标记
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/~~([^~\n]+)~~/g, '$1')
+    // 去除斜体标记（避免破坏英文下划线标识符）
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/(^|\W)_([^_\n]+)_\b/g, '$1$2')
+    // 兜底清除残留的 Markdown 粗体/项目符号标记
+    .replace(/\*\*/g, '')
+    .replace(/•/g, '')
+    // 移除装饰性 Emoji / 象形图标与变体选择符
+    .replace(/\p{Extended_Pictographic}|\uFE0E|\uFE0F|\u200D|\u20E3/gu, '')
+    // 规范每行多余空白并压缩连续空行
+    .split('\n')
+    .map(line => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
