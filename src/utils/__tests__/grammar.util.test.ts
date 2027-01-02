@@ -374,3 +374,141 @@ describe('Grammar Engine — Proofreader Stacking & Back-Translate Semantic Guar
     expect(rNeg.engine).toBe('local-rules')
   })
 })
+
+describe('Grammar Engine — Batch Edit Tracking Equivalence & Linear Scaling Guard', () => {
+  it('preserves exact output across cascading edits, protected ranges, and ignored keys', async () => {
+    const text = [
+      'he dont go to home.',
+      'Visit https://example.com/he-dont-go-to-home and run `he dont go to home` or email support@example.com.',
+      'i is a student. she always go to school early.',
+      'Hello，world。 he dont know a apple.',
+    ].join('\n')
+
+    const baseline = await analyzeGrammar(text, {
+      checkGrammar: true,
+      checkIdiomatic: true,
+      enableHarper: false,
+      uiLocale: 'zh-CN',
+    })
+
+    expect(baseline.correctedText).toBe([
+      'He doesn\'t go home.',
+      'Visit https://example.com/he-dont-go-to-home and run `he dont go to home` or email support@example.com.',
+      'I am a student. She always goes to school early.',
+      'Hello, world. He doesn\'t know an apple.',
+    ].join('\n'))
+
+    // Verify all issue offsets are strictly non-overlapping and sorted
+    for (let i = 0; i < baseline.issues.length; i++) {
+      const issue = baseline.issues[i]
+      expect(issue.start).toBeDefined()
+      expect(issue.end).toBeDefined()
+      expect(issue.start!).toBeLessThan(issue.end!)
+      if (i > 0) {
+        expect(baseline.issues[i - 1].end!).toBeLessThanOrEqual(issue.start!)
+      }
+    }
+
+    // Verify diffSegments reconstruct both originalText and correctedText
+    const reconstructedOrig = baseline.diffSegments
+      .filter(s => s.type !== 'insert')
+      .map(s => s.text)
+      .join('')
+    const reconstructedCorr = baseline.diffSegments
+      .filter(s => s.type !== 'delete')
+      .map(s => s.text)
+      .join('')
+    expect(reconstructedOrig).toBe(baseline.originalText)
+    expect(reconstructedCorr).toBe(baseline.correctedText)
+
+    // Ignoring a cascading merged issue ("he dont" -> "He doesn't") skips the merged step cleanly
+    const cascadingIssue = baseline.issues.find(i => i.original === 'he dont' && i.suggestion === 'He doesn\'t')
+    expect(cascadingIssue).toBeDefined()
+    const ignoredKey = buildGrammarIgnoreKey(cascadingIssue!)
+
+    const withIgnore = await analyzeGrammar(text, {
+      checkGrammar: true,
+      checkIdiomatic: true,
+      enableHarper: false,
+      uiLocale: 'zh-CN',
+      ignoredKeys: new Set([ignoredKey]),
+    })
+
+    expect(withIgnore.correctedText).toBe([
+      'He don\'t go home.',
+      'Visit https://example.com/he-dont-go-to-home and run `he dont go to home` or email support@example.com.',
+      'I am a student. She always goes to school early.',
+      'Hello, world. He doesn\'t know an apple.',
+    ].join('\n'))
+    expect(withIgnore.issues.some(i => i.original === 'he dont' && i.suggestion === 'He doesn\'t')).toBe(false)
+  })
+
+  it('produces exact results on a multi-paragraph document with 300+ issues and scales near-linearly', async () => {
+    const paragraph = 'he dont go to home today because he is very interesting in music and art. Thank you for your great work and your kind help. We must understand its true meaning and nature today.'
+    const expectedParagraph = 'He doesn\'t go home today because he is very interested in music and art. Thank you for your great work and your kind help. We must understand its true meaning and nature today.'
+
+    const single = await analyzeGrammar(paragraph, {
+      checkGrammar: true,
+      checkIdiomatic: true,
+      enableHarper: false,
+      uiLocale: 'zh-CN',
+    })
+    expect(single.correctedText).toBe(expectedParagraph)
+    expect(single.issues.length).toBe(3)
+
+    const doc10x = Array.from({ length: 10 }, () => paragraph).join('\n\n')
+    const doc125x = Array.from({ length: 125 }, () => paragraph).join('\n\n')
+    const expected125x = Array.from({ length: 125 }, () => expectedParagraph).join('\n\n')
+
+    // Warm up JIT
+    await analyzeGrammar(doc10x, {
+      checkGrammar: true,
+      checkIdiomatic: true,
+      enableHarper: false,
+      uiLocale: 'zh-CN',
+    })
+
+    const measureIsolated = async (input: string, runs: number) => {
+      let totalIsolated = 0
+      let lastRes: Awaited<ReturnType<typeof analyzeGrammar>> | null = null
+      for (let i = 0; i < runs; i++) {
+        const t0 = performance.now()
+        const res = await analyzeGrammar(input, {
+          checkGrammar: true,
+          checkIdiomatic: true,
+          enableHarper: false,
+          uiLocale: 'zh-CN',
+        })
+        const t1 = performance.now()
+        const d0 = performance.now()
+        computeWordDiff(res.originalText, res.correctedText, res.issues)
+        const d1 = performance.now()
+        totalIsolated += Math.max(0, (t1 - t0) - (d1 - d0))
+        lastRes = res
+      }
+      return { avgIsolatedMs: totalIsolated / runs, result: lastRes! }
+    }
+
+    const res10x = await measureIsolated(doc10x, 5)
+    const res125x = await measureIsolated(doc125x, 3)
+
+    expect(res125x.result.correctedText).toBe(expected125x)
+    expect(res125x.result.issues.length).toBe(375)
+
+    for (let i = 1; i < res125x.result.issues.length; i++) {
+      expect(res125x.result.issues[i - 1].end!).toBeLessThanOrEqual(res125x.result.issues[i].start!)
+    }
+
+    const reconstructedCorr = res125x.result.diffSegments
+      .filter(s => s.type !== 'delete')
+      .map(s => s.text)
+      .join('')
+    expect(reconstructedCorr).toBe(expected125x)
+
+    // Scaling guard: unoptimized quadratic edit tracking took ~235 ms (>90x of 10x);
+    // linear batching keeps 125x well under 100 ms and near-linear relative to 10x.
+    expect(res125x.avgIsolatedMs).toBeLessThan(100)
+    const scalingRatio = res125x.avgIsolatedMs / Math.max(res10x.avgIsolatedMs, 0.5)
+    expect(scalingRatio).toBeLessThan(25)
+  })
+})

@@ -94,6 +94,20 @@ interface TrackedEdit {
   source: GrammarIssueSource
 }
 
+interface CompiledLocalRule extends LocalRule {
+  globalPattern: RegExp
+}
+
+interface TrackedEditCandidate {
+  curStart: number
+  curEnd: number
+  replacement: string
+  category: GrammarIssueCategory
+  reason: string
+  ruleId: string
+  source: GrammarIssueSource
+}
+
 // 助动词 / 情态动词 / 使役动词 / 感官动词（包含缩略否定形式，避免误伤疑问句与否定句）
 const PRECEDING_MODAL_OR_AUX = /\b(?:does|doesn't|did|didn't|do|don't|will|won't|would|wouldn't|can|can't|cannot|could|couldn't|should|shouldn't|must|mustn't|may|might|shall|shan't|let|lets|let's|make|makes|made|help|helps|helped|have|has|had|watch|watched|see|saw|hear|heard|feel|felt|to)\s+(?:not\s+)?$/i
 
@@ -771,23 +785,26 @@ function startsWithVowelSound(word: string): boolean | null {
   return false
 }
 
+const PROTECTED_RANGE_PATTERNS: readonly RegExp[] = [
+  /```[\s\S]*?```/g,
+  /`[^`\n]+`/g,
+  /https?:\/\/[^\s<>()[\]"']+/gi,
+  /\bwww\.[^\s<>()[\]"']+/gi,
+  /\b[\w.%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi,
+  /(?:^|[\s(])(?:\/[\w.-]+){2,}/g,
+]
+
 /**
  * 查找文本中的保护区间（URL、邮箱、代码块、行内代码、路径），语法与标点规则绝不改动这些区域
  */
 export function findProtectedRanges(text: string): ProtectedRange[] {
   const ranges: ProtectedRange[] = []
-  const patterns = [
-    /```[\s\S]*?```/g,
-    /`[^`\n]+`/g,
-    /https?:\/\/[^\s<>()[\]"']+/gi,
-    /\bwww\.[^\s<>()[\]"']+/gi,
-    /\b[\w.%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi,
-    /(?:^|[\s(])(?:\/[\w.-]+){2,}/g,
-  ]
 
-  for (const regex of patterns) {
-    for (const match of text.matchAll(regex)) {
-      if (match.index === undefined) {
+  for (const regex of PROTECTED_RANGE_PATTERNS) {
+    regex.lastIndex = 0
+    for (let match = regex.exec(text); match !== null; match = regex.exec(text)) {
+      if (match[0].length === 0) {
+        regex.lastIndex++
         continue
       }
       ranges.push({
@@ -816,8 +833,18 @@ export function findProtectedRanges(text: string): ProtectedRange[] {
 }
 
 function overlapsProtected(start: number, end: number, ranges: ProtectedRange[]): boolean {
-  for (const r of ranges) {
-    if (start < r.end && end > r.start) {
+  let lo = 0
+  let hi = ranges.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1
+    const r = ranges[mid]
+    if (r.end <= start) {
+      lo = mid + 1
+    }
+    else if (r.start >= end) {
+      hi = mid - 1
+    }
+    else {
       return true
     }
   }
@@ -3847,153 +3874,435 @@ export function explainIdiomaticDiffHunk(
     : `Refined "${origTrim}" to "${suggTrim}" for more natural idiomatic phrasing and flow.`
 }
 
+const HAS_CJK_REGEX = /[\u4E00-\u9FFF]/
+const HAS_LATIN_REGEX = /[a-z]/i
+const FULL_WIDTH_PUNCT_REGEX = /([a-z0-9])\s*([，。！？；：])(?:\s*([a-z0-9]))?/gi
+const FULL_WIDTH_PUNCT_MAP: Record<string, string> = { '，': ',', '。': '.', '！': '!', '？': '?', '；': ';', '：': ':' }
+const HALF_WIDTH_IN_ZH_REGEX = /([\u4E00-\u9FFF])([,!?;])([\u4E00-\u9FFF])|([\u4E00-\u9FFF])([!?])(?=\s|$)/g
+const HALF_WIDTH_IN_ZH_MAP: Record<string, string> = { ',': '，', '!': '！', '?': '？', ';': '；' }
+const MID_SENTENCE_CAP_REGEX = /([.!?]\s+)([a-z][a-z'-]*)/g
+const LEADING_LOWERCASE_REGEX = /^[a-z]/
+const FIRST_WORD_LOWERCASE_REGEX = /^[a-z]+/
+const MULTI_SENTENCE_REGEX = /[.!?]\s+[A-Z]/
+const ENDS_WITH_ALNUM_REGEX = /[a-z0-9]$/i
+const LAST_WORD_REGEX = /([a-z0-9'’-]+)$/i
+
+function compileLocalRules(rules: LocalRule[]): CompiledLocalRule[] {
+  return rules.map((rule) => {
+    const flags = rule.pattern.flags.includes('g') ? rule.pattern.flags : `${rule.pattern.flags}g`
+    return {
+      ...rule,
+      globalPattern: new RegExp(rule.pattern.source, flags),
+    }
+  })
+}
+
+const COMPILED_ENGLISH_GRAMMAR_RULES = compileLocalRules(ENGLISH_GRAMMAR_RULES)
+const COMPILED_ENGLISH_IDIOMATIC_RULES = compileLocalRules(ENGLISH_IDIOMATIC_RULES)
+const COMPILED_CHINESE_GRAMMAR_RULES = compileLocalRules(CHINESE_GRAMMAR_RULES)
+const COMPILED_CHINESE_IDIOMATIC_RULES = compileLocalRules(CHINESE_IDIOMATIC_RULES)
+
 /**
- * 偏移合并工具：向有序非重叠的 TrackedEdit 列表中合入一条在 current 文本上的改动
- * 当多条规则命中同一区间（如 "he dont" → "he don't" → "he doesn't"）时，自动合并为单条精确对齐原文的改动。
+ * 处理同一轮匹配中多个候选落入同一既有编辑连通簇的局部合并（按逆序保持与逐条 applyTrackedEdit 完全等价）
  */
-function applyTrackedEdit(
+function applyTrackedEditClusterLocal(
   originalText: string,
-  current: string,
-  edits: TrackedEdit[],
-  candidate: {
-    curStart: number
-    curEnd: number
-    replacement: string
-    category: GrammarIssueCategory
-    reason: string
-    ruleId: string
-    source: GrammarIssueSource
-  },
+  localCurrent: string,
+  localEdits: TrackedEdit[],
+  clusterCands: TrackedEditCandidate[],
+  baseOffset: number,
+  baseOrigDelta: number,
   protectedRanges: ProtectedRange[],
   ignoredKeys?: ReadonlySet<string>,
-): { current: string, edits: TrackedEdit[] } {
-  const { curStart, curEnd, replacement } = candidate
-  if (current.slice(curStart, curEnd) === replacement) {
-    return { current, edits }
-  }
+): { current: string, edits: TrackedEdit[], changed: boolean } {
+  let cur = localCurrent
+  let edits = localEdits
+  let changed = false
 
-  // 找出所有与 [curStart, curEnd] 相交的既有编辑
-  let firstOverlapIdx = -1
-  let lastOverlapIdx = -1
-  for (let i = 0; i < edits.length; i++) {
-    const e = edits[i]
-    if (e.curStart < curEnd && e.curEnd > curStart) {
-      if (firstOverlapIdx < 0) {
-        firstOverlapIdx = i
-      }
-      lastOverlapIdx = i
+  for (let cIdx = clusterCands.length - 1; cIdx >= 0; cIdx--) {
+    const candidate = clusterCands[cIdx]
+    const curStart = candidate.curStart - baseOffset
+    const curEnd = candidate.curEnd - baseOffset
+    const { replacement } = candidate
+
+    if (cur.slice(curStart, curEnd) === replacement) {
+      continue
     }
-  }
 
-  const overlapping = firstOverlapIdx >= 0 ? edits.slice(firstOverlapIdx, lastOverlapIdx + 1) : []
-  const unionCurStart = overlapping.length > 0 ? Math.min(curStart, overlapping[0].curStart) : curStart
-  const unionCurEnd = overlapping.length > 0 ? Math.max(curEnd, overlapping[overlapping.length - 1].curEnd) : curEnd
-
-  const prefix = current.slice(unionCurStart, curStart)
-  const suffix = current.slice(curEnd, unionCurEnd)
-  const unionReplacement = prefix + replacement + suffix
-
-  // 将 unionCurStart / unionCurEnd 精确反推到 originalText 的偏移
-  const deltaBefore = (pos: number): number => {
-    let delta = 0
-    for (const e of edits) {
-      if (e.curEnd <= pos) {
-        delta += e.replacement.length - (e.origEnd - e.origStart)
-      }
-      else {
-        break
+    let firstOverlapIdx = -1
+    let lastOverlapIdx = -1
+    for (let i = 0; i < edits.length; i++) {
+      const e = edits[i]
+      if (e.curStart < curEnd && e.curEnd > curStart) {
+        if (firstOverlapIdx < 0) {
+          firstOverlapIdx = i
+        }
+        lastOverlapIdx = i
       }
     }
-    return delta
-  }
 
-  const unionOrigStart = overlapping.length > 0 && unionCurStart === overlapping[0].curStart
-    ? overlapping[0].origStart
-    : unionCurStart - deltaBefore(unionCurStart)
+    const hasOverlap = firstOverlapIdx >= 0
+    const unionCurStart = hasOverlap ? Math.min(curStart, edits[firstOverlapIdx].curStart) : curStart
+    const unionCurEnd = hasOverlap ? Math.max(curEnd, edits[lastOverlapIdx].curEnd) : curEnd
 
-  const unionOrigEnd = overlapping.length > 0 && unionCurEnd === overlapping[overlapping.length - 1].curEnd
-    ? overlapping[overlapping.length - 1].origEnd
-    : unionCurEnd - deltaBefore(unionCurEnd)
+    const prefix = cur.slice(unionCurStart, curStart)
+    const suffix = cur.slice(curEnd, unionCurEnd)
+    const unionReplacement = prefix + replacement + suffix
 
-  if (overlapsProtected(unionOrigStart, unionOrigEnd, protectedRanges)) {
-    return { current, edits }
-  }
-
-  const origSlice = originalText.slice(unionOrigStart, unionOrigEnd)
-  if (origSlice === unionReplacement) {
-    return { current, edits }
-  }
-
-  // 若单条候选本身或合并后的最终改动被用户忽略，跳过不应用
-  const candOrig = current.slice(curStart, curEnd)
-  if (ignoredKeys && ignoredKeys.size > 0) {
-    const directKey = buildGrammarIgnoreKey({
-      category: candidate.category,
-      original: candOrig,
-      suggestion: replacement,
-    })
-    const mergedKey = buildGrammarIgnoreKey({
-      category: candidate.category,
-      original: origSlice,
-      suggestion: unionReplacement,
-    })
-    if (ignoredKeys.has(directKey) || ignoredKeys.has(mergedKey)) {
-      return { current, edits }
+    const deltaBefore = (pos: number): number => {
+      let delta = baseOrigDelta
+      for (const e of edits) {
+        if (e.curEnd <= pos) {
+          delta += e.replacement.length - (e.origEnd - e.origStart)
+        }
+        else {
+          break
+        }
+      }
+      return delta
     }
-  }
 
-  const delta = unionReplacement.length - (unionCurEnd - unionCurStart)
-  const nextCurrent = current.slice(0, unionCurStart) + unionReplacement + current.slice(unionCurEnd)
+    const unionOrigStart = hasOverlap && unionCurStart === edits[firstOverlapIdx].curStart
+      ? edits[firstOverlapIdx].origStart
+      : (unionCurStart + baseOffset) - deltaBefore(unionCurStart)
 
-  // 合并原因说明：以语法错误优先，并保留清晰表述
-  const mergedCategory: GrammarIssueCategory
-    = overlapping.some(e => e.category === 'grammar') || candidate.category === 'grammar'
-      ? 'grammar'
-      : 'idiomatic'
+    const unionOrigEnd = hasOverlap && unionCurEnd === edits[lastOverlapIdx].curEnd
+      ? edits[lastOverlapIdx].origEnd
+      : (unionCurEnd + baseOffset) - deltaBefore(unionCurEnd)
 
-  const mergedEdit: TrackedEdit = {
-    origStart: unionOrigStart,
-    origEnd: unionOrigEnd,
-    curStart: unionCurStart,
-    curEnd: unionCurStart + unionReplacement.length,
-    replacement: unionReplacement,
-    category: mergedCategory,
-    reason: candidate.reason,
-    ruleId: candidate.ruleId,
-    source: candidate.source,
-  }
+    if (overlapsProtected(unionOrigStart, unionOrigEnd, protectedRanges)) {
+      continue
+    }
 
-  const nextEdits: TrackedEdit[] = []
-  let inserted = false
-  for (let i = 0; i < edits.length; i++) {
-    if (firstOverlapIdx >= 0 && i >= firstOverlapIdx && i <= lastOverlapIdx) {
-      if (!inserted) {
+    const origSlice = originalText.slice(unionOrigStart, unionOrigEnd)
+    if (origSlice === unionReplacement) {
+      continue
+    }
+
+    if (ignoredKeys && ignoredKeys.size > 0) {
+      const candOrig = cur.slice(curStart, curEnd)
+      const directKey = buildGrammarIgnoreKey({
+        category: candidate.category,
+        original: candOrig,
+        suggestion: replacement,
+      })
+      const mergedKey = buildGrammarIgnoreKey({
+        category: candidate.category,
+        original: origSlice,
+        suggestion: unionReplacement,
+      })
+      if (ignoredKeys.has(directKey) || ignoredKeys.has(mergedKey)) {
+        continue
+      }
+    }
+
+    const delta = unionReplacement.length - (unionCurEnd - unionCurStart)
+    cur = cur.slice(0, unionCurStart) + unionReplacement + cur.slice(unionCurEnd)
+
+    let mergedCategory: GrammarIssueCategory = candidate.category
+    if (mergedCategory !== 'grammar' && hasOverlap) {
+      for (let i = firstOverlapIdx; i <= lastOverlapIdx; i++) {
+        if (edits[i].category === 'grammar') {
+          mergedCategory = 'grammar'
+          break
+        }
+      }
+    }
+
+    const mergedEdit: TrackedEdit = {
+      origStart: unionOrigStart,
+      origEnd: unionOrigEnd,
+      curStart: unionCurStart,
+      curEnd: unionCurStart + unionReplacement.length,
+      replacement: unionReplacement,
+      category: mergedCategory,
+      reason: candidate.reason,
+      ruleId: candidate.ruleId,
+      source: candidate.source,
+    }
+
+    const nextEdits: TrackedEdit[] = []
+    let inserted = false
+    for (let i = 0; i < edits.length; i++) {
+      if (hasOverlap && i >= firstOverlapIdx && i <= lastOverlapIdx) {
+        if (!inserted) {
+          nextEdits.push(mergedEdit)
+          inserted = true
+        }
+        continue
+      }
+      const e = edits[i]
+      if (!inserted && e.curStart >= unionCurEnd) {
         nextEdits.push(mergedEdit)
         inserted = true
       }
-      continue
+      if (e.curStart >= unionCurEnd) {
+        nextEdits.push({
+          ...e,
+          curStart: e.curStart + delta,
+          curEnd: e.curEnd + delta,
+        })
+      }
+      else {
+        nextEdits.push(e)
+      }
     }
-    const e = edits[i]
-    if (!inserted && e.curStart >= unionCurEnd) {
+    if (!inserted) {
       nextEdits.push(mergedEdit)
-      inserted = true
     }
-    if (e.curStart >= unionCurEnd) {
-      nextEdits.push({
-        ...e,
-        curStart: e.curStart + delta,
-        curEnd: e.curEnd + delta,
-      })
-    }
-    else {
-      nextEdits.push(e)
-    }
-  }
-  if (!inserted) {
-    nextEdits.push(mergedEdit)
+
+    edits = nextEdits
+    changed = true
   }
 
-  return { current: nextCurrent, edits: nextEdits }
+  return { current: cur, edits, changed }
+}
+
+/**
+ * 单遍线性批量偏移合并工具：向有序非重叠的 TrackedEdit 列表中合入一组有序非重叠候选改动
+ * 在 O(E + K) 扫描内完成重叠合并与原文偏移反推，且每条规则至多重建一次 current 字符串（O(N)）。
+ */
+function applyTrackedEditsBatch(
+  originalText: string,
+  current: string,
+  edits: TrackedEdit[],
+  candidates: TrackedEditCandidate[],
+  protectedRanges: ProtectedRange[],
+  ignoredKeys?: ReadonlySet<string>,
+): { current: string, edits: TrackedEdit[] } {
+  if (candidates.length === 0) {
+    return { current, edits }
+  }
+
+  const hasIgnored = Boolean(ignoredKeys && ignoredKeys.size > 0)
+  let nextEdits: TrackedEdit[] | null = null
+  let textChunks: string[] = []
+  let lastCopiedCurPos = 0
+  let editIdx = 0
+  let origDelta = 0
+  let curShift = 0
+
+  for (let candIdx = 0; candIdx < candidates.length; candIdx++) {
+    const candidate = candidates[candIdx]
+    const { curStart, curEnd, replacement } = candidate
+
+    // 推进并输出所有严格位于当前候选之前的既有编辑
+    while (editIdx < edits.length && edits[editIdx].curEnd <= curStart) {
+      const e = edits[editIdx]
+      if (nextEdits !== null) {
+        if (curShift === 0) {
+          nextEdits.push(e)
+        }
+        else {
+          nextEdits.push({
+            ...e,
+            curStart: e.curStart + curShift,
+            curEnd: e.curEnd + curShift,
+          })
+        }
+      }
+      origDelta += e.replacement.length - (e.origEnd - e.origStart)
+      editIdx++
+    }
+
+    // 找出所有与 [curStart, curEnd] 相交的既有编辑（edits[editIdx].curEnd > curStart 已保证）
+    const overlapStart = editIdx
+    let overlapEnd = editIdx
+    while (overlapEnd < edits.length && edits[overlapEnd].curStart < curEnd) {
+      overlapEnd++
+    }
+
+    const hasOverlap = overlapEnd > overlapStart
+    const unionCurStart = hasOverlap ? Math.min(curStart, edits[overlapStart].curStart) : curStart
+    const unionCurEnd = hasOverlap ? Math.max(curEnd, edits[overlapEnd - 1].curEnd) : curEnd
+
+    // 若后续候选也与当前合并区间相交，收集连通簇并在局部子串上按精确语义合并
+    if (candIdx + 1 < candidates.length && candidates[candIdx + 1].curStart < unionCurEnd) {
+      let clusterEndCand = candIdx + 1
+      let clusterOverlapEnd = overlapEnd
+      let clusterCurEnd = unionCurEnd
+      while (clusterEndCand < candidates.length && candidates[clusterEndCand].curStart < clusterCurEnd) {
+        const nextCand = candidates[clusterEndCand]
+        while (clusterOverlapEnd < edits.length && edits[clusterOverlapEnd].curStart < nextCand.curEnd) {
+          clusterOverlapEnd++
+        }
+        clusterCurEnd = Math.max(
+          clusterCurEnd,
+          nextCand.curEnd,
+          clusterOverlapEnd > overlapStart ? edits[clusterOverlapEnd - 1].curEnd : nextCand.curEnd,
+        )
+        clusterEndCand++
+      }
+
+      const clusterCurStart = unionCurStart
+      const localEdits: TrackedEdit[] = []
+      for (let i = overlapStart; i < clusterOverlapEnd; i++) {
+        const e = edits[i]
+        localEdits.push({
+          ...e,
+          curStart: e.curStart - clusterCurStart,
+          curEnd: e.curEnd - clusterCurStart,
+        })
+      }
+
+      const localRes = applyTrackedEditClusterLocal(
+        originalText,
+        current.slice(clusterCurStart, clusterCurEnd),
+        localEdits,
+        candidates.slice(candIdx, clusterEndCand),
+        clusterCurStart,
+        origDelta,
+        protectedRanges,
+        ignoredKeys,
+      )
+
+      if (localRes.changed) {
+        if (nextEdits === null) {
+          nextEdits = overlapStart > 0 ? edits.slice(0, overlapStart) : []
+          textChunks = []
+        }
+        textChunks.push(current.slice(lastCopiedCurPos, clusterCurStart), localRes.current)
+        lastCopiedCurPos = clusterCurEnd
+
+        for (const le of localRes.edits) {
+          nextEdits.push({
+            ...le,
+            curStart: le.curStart + clusterCurStart + curShift,
+            curEnd: le.curEnd + clusterCurStart + curShift,
+          })
+        }
+
+        curShift += localRes.current.length - (clusterCurEnd - clusterCurStart)
+        for (let i = overlapStart; i < clusterOverlapEnd; i++) {
+          const e = edits[i]
+          origDelta += e.replacement.length - (e.origEnd - e.origStart)
+        }
+        editIdx = clusterOverlapEnd
+      }
+
+      candIdx = clusterEndCand - 1
+      continue
+    }
+
+    const candOrig = current.slice(curStart, curEnd)
+    if (candOrig === replacement) {
+      continue
+    }
+
+    const prefix = unionCurStart < curStart ? current.slice(unionCurStart, curStart) : ''
+    const suffix = curEnd < unionCurEnd ? current.slice(curEnd, unionCurEnd) : ''
+    const unionReplacement = prefix + replacement + suffix
+
+    const unionOrigStart = hasOverlap && unionCurStart === edits[overlapStart].curStart
+      ? edits[overlapStart].origStart
+      : unionCurStart - origDelta
+
+    let unionOrigEnd: number
+    if (hasOverlap && unionCurEnd === edits[overlapEnd - 1].curEnd) {
+      unionOrigEnd = edits[overlapEnd - 1].origEnd
+    }
+    else {
+      let deltaAtEnd = origDelta
+      for (let j = overlapStart; j < overlapEnd; j++) {
+        const e = edits[j]
+        deltaAtEnd += e.replacement.length - (e.origEnd - e.origStart)
+      }
+      // 兼容恰好位于 unionCurEnd 处的零长度删除编辑，与 deltaBefore(unionCurEnd) 保持一致
+      for (let j = overlapEnd; j < edits.length && edits[j].curEnd <= unionCurEnd; j++) {
+        const e = edits[j]
+        deltaAtEnd += e.replacement.length - (e.origEnd - e.origStart)
+      }
+      unionOrigEnd = unionCurEnd - deltaAtEnd
+    }
+
+    if (overlapsProtected(unionOrigStart, unionOrigEnd, protectedRanges)) {
+      continue
+    }
+
+    const origSlice = originalText.slice(unionOrigStart, unionOrigEnd)
+    if (origSlice === unionReplacement) {
+      continue
+    }
+
+    // 若单条候选本身或合并后的最终改动被用户忽略，跳过不应用
+    if (hasIgnored) {
+      const directKey = buildGrammarIgnoreKey({
+        category: candidate.category,
+        original: candOrig,
+        suggestion: replacement,
+      })
+      const mergedKey = buildGrammarIgnoreKey({
+        category: candidate.category,
+        original: origSlice,
+        suggestion: unionReplacement,
+      })
+      if (ignoredKeys!.has(directKey) || ignoredKeys!.has(mergedKey)) {
+        continue
+      }
+    }
+
+    // 合并原因说明：以语法错误优先，并保留清晰表述
+    let mergedCategory: GrammarIssueCategory = candidate.category
+    if (mergedCategory !== 'grammar' && hasOverlap) {
+      for (let j = overlapStart; j < overlapEnd; j++) {
+        if (edits[j].category === 'grammar') {
+          mergedCategory = 'grammar'
+          break
+        }
+      }
+    }
+
+    if (nextEdits === null) {
+      nextEdits = overlapStart > 0 ? edits.slice(0, overlapStart) : []
+      textChunks = []
+    }
+    textChunks.push(current.slice(lastCopiedCurPos, unionCurStart), unionReplacement)
+    lastCopiedCurPos = unionCurEnd
+
+    const shiftedStart = unionCurStart + curShift
+    nextEdits.push({
+      origStart: unionOrigStart,
+      origEnd: unionOrigEnd,
+      curStart: shiftedStart,
+      curEnd: shiftedStart + unionReplacement.length,
+      replacement: unionReplacement,
+      category: mergedCategory,
+      reason: candidate.reason,
+      ruleId: candidate.ruleId,
+      source: candidate.source,
+    })
+
+    curShift += unionReplacement.length - (unionCurEnd - unionCurStart)
+    for (let j = overlapStart; j < overlapEnd; j++) {
+      const e = edits[j]
+      origDelta += e.replacement.length - (e.origEnd - e.origStart)
+    }
+    editIdx = overlapEnd
+  }
+
+  if (nextEdits === null) {
+    return { current, edits }
+  }
+
+  for (let i = editIdx; i < edits.length; i++) {
+    const e = edits[i]
+    if (curShift === 0) {
+      nextEdits.push(e)
+    }
+    else {
+      nextEdits.push({
+        ...e,
+        curStart: e.curStart + curShift,
+        curEnd: e.curEnd + curShift,
+      })
+    }
+  }
+
+  textChunks.push(current.slice(lastCopiedCurPos))
+  return {
+    current: textChunks.join(''),
+    edits: nextEdits,
+  }
 }
 
 function buildResultFromTrackedEdits(
@@ -4029,13 +4338,19 @@ function buildResultFromTrackedEdits(
     })
   }
 
-  let rebuilt = originalText
-  for (let i = kept.length - 1; i >= 0; i--) {
-    const e = kept[i]
-    rebuilt = rebuilt.slice(0, e.origStart) + e.replacement + rebuilt.slice(e.origEnd)
+  if (kept.length === 0) {
+    return { correctedText: originalText, issues }
   }
 
-  return { correctedText: rebuilt, issues }
+  const chunks: string[] = []
+  let cursor = 0
+  for (const e of kept) {
+    chunks.push(originalText.slice(cursor, e.origStart), e.replacement)
+    cursor = e.origEnd
+  }
+  chunks.push(originalText.slice(cursor))
+
+  return { correctedText: chunks.join(''), issues }
 }
 
 /**
@@ -4047,24 +4362,24 @@ function runLocalRulesTracked(
   protectedRanges: ProtectedRange[],
 ): { current: string, edits: TrackedEdit[] } {
   const isZhUI = !options.uiLocale || options.uiLocale.toLowerCase().startsWith('zh')
-  const hasCjk = /[\u4E00-\u9FFF]/.test(text)
-  const hasLatin = /[a-z]/i.test(text)
+  const hasCjk = HAS_CJK_REGEX.test(text)
+  const hasLatin = HAS_LATIN_REGEX.test(text)
 
-  const activeRules: LocalRule[] = []
+  const activeRules: CompiledLocalRule[] = []
   if (hasLatin) {
     if (options.checkGrammar) {
-      activeRules.push(...ENGLISH_GRAMMAR_RULES)
+      activeRules.push(...COMPILED_ENGLISH_GRAMMAR_RULES)
     }
     if (options.checkIdiomatic) {
-      activeRules.push(...ENGLISH_IDIOMATIC_RULES)
+      activeRules.push(...COMPILED_ENGLISH_IDIOMATIC_RULES)
     }
   }
   if (hasCjk) {
     if (options.checkGrammar) {
-      activeRules.push(...CHINESE_GRAMMAR_RULES)
+      activeRules.push(...COMPILED_CHINESE_GRAMMAR_RULES)
     }
     if (options.checkIdiomatic) {
-      activeRules.push(...CHINESE_IDIOMATIC_RULES)
+      activeRules.push(...COMPILED_CHINESE_IDIOMATIC_RULES)
     }
   }
 
@@ -4073,36 +4388,32 @@ function runLocalRulesTracked(
 
   // 纯英文文本中混入中文全角标点时自动提示改为英文半角标点
   if (options.checkGrammar && hasLatin && !hasCjk) {
-    const fullWidthPunctRegex = /([a-z0-9])\s*([，。！？；：])(?:\s*([a-z0-9]))?/gi
-    const fwMatches: Array<{ start: number, end: number, replacement: string, punct: string, ascii: string }> = []
-    const punctMap: Record<string, string> = { '，': ',', '。': '.', '！': '!', '？': '?', '；': ';', '：': ':' }
-    for (const m of current.matchAll(fullWidthPunctRegex)) {
-      if (m.index === undefined) {
+    FULL_WIDTH_PUNCT_REGEX.lastIndex = 0
+    let fwCandidates: TrackedEditCandidate[] | null = null
+    for (let m = FULL_WIDTH_PUNCT_REGEX.exec(current); m !== null; m = FULL_WIDTH_PUNCT_REGEX.exec(current)) {
+      if (m[0].length === 0) {
+        FULL_WIDTH_PUNCT_REGEX.lastIndex++
         continue
       }
-      const ascii = punctMap[m[2]]
+      const ascii = FULL_WIDTH_PUNCT_MAP[m[2]]
       const replacement = m[3] ? `${m[1]}${ascii} ${m[3]}` : `${m[1]}${ascii}`
-      fwMatches.push({
-        start: m.index,
-        end: m.index + m[0].length,
+      if (fwCandidates === null) {
+        fwCandidates = []
+      }
+      fwCandidates.push({
+        curStart: m.index,
+        curEnd: m.index + m[0].length,
         replacement,
-        punct: m[2],
-        ascii,
-      })
-    }
-    for (let i = fwMatches.length - 1; i >= 0; i--) {
-      const item = fwMatches[i]
-      const res = applyTrackedEdit(text, current, edits, {
-        curStart: item.start,
-        curEnd: item.end,
-        replacement: item.replacement,
         category: 'grammar',
         reason: isZhUI
-          ? `英文句子中混入了中文全角标点「${item.punct}」，建议替换为英文半角标点「${item.ascii}」。`
-          : `Replace full-width punctuation "${item.punct}" with standard ASCII "${item.ascii}".`,
+          ? `英文句子中混入了中文全角标点「${m[2]}」，建议替换为英文半角标点「${ascii}」。`
+          : `Replace full-width punctuation "${m[2]}" with standard ASCII "${ascii}".`,
         ruleId: 'en-fullwidth-punct',
         source: 'rule',
-      }, protectedRanges, options.ignoredKeys)
+      })
+    }
+    if (fwCandidates !== null) {
+      const res = applyTrackedEditsBatch(text, current, edits, fwCandidates, protectedRanges, options.ignoredKeys)
       current = res.current
       edits = res.edits
     }
@@ -4110,93 +4421,103 @@ function runLocalRulesTracked(
 
   // 纯中文文本中汉字间混入英文半角逗号/问号/叹号/分号
   if (options.checkGrammar && hasCjk && !hasLatin) {
-    const halfWidthInZh = /([\u4E00-\u9FFF])([,!?;])([\u4E00-\u9FFF])|([\u4E00-\u9FFF])([!?])(?=\s|$)/g
-    const hwMap: Record<string, string> = { ',': '，', '!': '！', '?': '？', ';': '；' }
-    const hwMatches: Array<{ start: number, end: number, replacement: string, punct: string, full: string }> = []
-    for (const m of current.matchAll(halfWidthInZh)) {
-      if (m.index === undefined) {
+    HALF_WIDTH_IN_ZH_REGEX.lastIndex = 0
+    let hwCandidates: TrackedEditCandidate[] | null = null
+    for (let m = HALF_WIDTH_IN_ZH_REGEX.exec(current); m !== null; m = HALF_WIDTH_IN_ZH_REGEX.exec(current)) {
+      if (m[0].length === 0) {
+        HALF_WIDTH_IN_ZH_REGEX.lastIndex++
         continue
       }
       if (m[1] && m[2] && m[3]) {
-        const full = hwMap[m[2]]
-        hwMatches.push({ start: m.index, end: m.index + m[0].length, replacement: `${m[1]}${full}${m[3]}`, punct: m[2], full })
+        const full = HALF_WIDTH_IN_ZH_MAP[m[2]]
+        if (hwCandidates === null) {
+          hwCandidates = []
+        }
+        hwCandidates.push({
+          curStart: m.index,
+          curEnd: m.index + m[0].length,
+          replacement: `${m[1]}${full}${m[3]}`,
+          category: 'grammar',
+          reason: isZhUI
+            ? `中文句子中混入了英文半角标点「${m[2]}」，建议改为中文全角标点「${full}」。`
+            : `Use full-width Chinese punctuation "${full}" instead of "${m[2]}".`,
+          ruleId: 'zh-halfwidth-punct',
+          source: 'rule',
+        })
       }
       else if (m[4] && m[5]) {
-        const full = hwMap[m[5]]
-        hwMatches.push({ start: m.index, end: m.index + m[0].length, replacement: `${m[4]}${full}`, punct: m[5], full })
+        const full = HALF_WIDTH_IN_ZH_MAP[m[5]]
+        if (hwCandidates === null) {
+          hwCandidates = []
+        }
+        hwCandidates.push({
+          curStart: m.index,
+          curEnd: m.index + m[0].length,
+          replacement: `${m[4]}${full}`,
+          category: 'grammar',
+          reason: isZhUI
+            ? `中文句子中混入了英文半角标点「${m[5]}」，建议改为中文全角标点「${full}」。`
+            : `Use full-width Chinese punctuation "${full}" instead of "${m[5]}".`,
+          ruleId: 'zh-halfwidth-punct',
+          source: 'rule',
+        })
       }
     }
-    for (let i = hwMatches.length - 1; i >= 0; i--) {
-      const item = hwMatches[i]
-      const res = applyTrackedEdit(text, current, edits, {
-        curStart: item.start,
-        curEnd: item.end,
-        replacement: item.replacement,
-        category: 'grammar',
-        reason: isZhUI
-          ? `中文句子中混入了英文半角标点「${item.punct}」，建议改为中文全角标点「${item.full}」。`
-          : `Use full-width Chinese punctuation "${item.full}" instead of "${item.punct}".`,
-        ruleId: 'zh-halfwidth-punct',
-        source: 'rule',
-      }, protectedRanges, options.ignoredKeys)
+    if (hwCandidates !== null) {
+      const res = applyTrackedEditsBatch(text, current, edits, hwCandidates, protectedRanges, options.ignoredKeys)
       current = res.current
       edits = res.edits
     }
   }
 
   for (const rule of activeRules) {
-    const flags = rule.pattern.flags.includes('g') ? rule.pattern.flags : `${rule.pattern.flags}g`
-    const regex = new RegExp(rule.pattern.source, flags)
-    const replacements: Array<{ start: number, end: number, replacement: string, reason: string }> = []
+    const regex = rule.globalPattern
+    regex.lastIndex = 0
+    let candidates: TrackedEditCandidate[] | null = null
 
-    for (const match of current.matchAll(regex)) {
-      if (match.index === undefined) {
-        continue
+    for (let match = regex.exec(current); match !== null; match = regex.exec(current)) {
+      const original = match[0]
+      if (original.length === 0) {
+        regex.lastIndex++
       }
-      const evaluated = rule.replace(match as RegExpExecArray, current)
+      const evaluated = rule.replace(match, current)
       if (!evaluated) {
         continue
       }
-      const original = match[0]
       if (evaluated.replacement === original) {
         continue
       }
-      replacements.push({
-        start: match.index,
-        end: match.index + original.length,
+      if (candidates === null) {
+        candidates = []
+      }
+      candidates.push({
+        curStart: match.index,
+        curEnd: match.index + original.length,
         replacement: evaluated.replacement,
+        category: rule.category,
         reason: isZhUI ? evaluated.reasonZh : evaluated.reasonEn,
+        ruleId: rule.id,
+        source: 'rule',
       })
     }
 
-    if (replacements.length > 0) {
-      for (let idx = replacements.length - 1; idx >= 0; idx--) {
-        const item = replacements[idx]
-        const applied = applyTrackedEdit(text, current, edits, {
-          curStart: item.start,
-          curEnd: item.end,
-          replacement: item.replacement,
-          category: rule.category,
-          reason: item.reason,
-          ruleId: rule.id,
-          source: 'rule',
-        }, protectedRanges, options.ignoredKeys)
-        current = applied.current
-        edits = applied.edits
-      }
+    if (candidates !== null) {
+      const applied = applyTrackedEditsBatch(text, current, edits, candidates, protectedRanges, options.ignoredKeys)
+      current = applied.current
+      edits = applied.edits
     }
   }
 
   // 英文句首大写（覆盖首句及段落内后续各句，跳过 e.g. / Mr. 等缩写）+ 多句段落末尾标点检查
   if (options.checkGrammar && hasLatin && !hasCjk) {
     const words = current.trim().split(/\s+/)
-    if (words.length >= 3 && /^[a-z]/.test(current.trimStart())) {
+    if (words.length >= 3 && LEADING_LOWERCASE_REGEX.test(current.trimStart())) {
       const leadingSpaces = current.length - current.trimStart().length
-      const firstWordMatch = current.slice(leadingSpaces).match(/^[a-z]+/)
+      const firstWordMatch = current.slice(leadingSpaces).match(FIRST_WORD_LOWERCASE_REGEX)
       if (firstWordMatch) {
         const origWord = firstWordMatch[0]
         const capWord = origWord[0].toUpperCase() + origWord.slice(1)
-        const applied = applyTrackedEdit(text, current, edits, {
+        const applied = applyTrackedEditsBatch(text, current, edits, [{
           curStart: leadingSpaces,
           curEnd: leadingSpaces + origWord.length,
           replacement: capWord,
@@ -4206,17 +4527,18 @@ function runLocalRulesTracked(
             : 'Capitalize the first letter of an English sentence.',
           ruleId: 'sentence_cap',
           source: 'rule',
-        }, protectedRanges, options.ignoredKeys)
+        }], protectedRanges, options.ignoredKeys)
         current = applied.current
         edits = applied.edits
       }
     }
 
     // 段落内第 2 句及之后的句首字母大写检查
-    const midSentenceCapRegex = /([.!?]\s+)([a-z][a-z'-]*)/g
-    const midCaps: Array<{ start: number, end: number, replacement: string }> = []
-    for (const capMatch of current.matchAll(midSentenceCapRegex)) {
-      if (capMatch.index === undefined) {
+    MID_SENTENCE_CAP_REGEX.lastIndex = 0
+    let midCapCandidates: TrackedEditCandidate[] | null = null
+    for (let capMatch = MID_SENTENCE_CAP_REGEX.exec(current); capMatch !== null; capMatch = MID_SENTENCE_CAP_REGEX.exec(current)) {
+      if (capMatch[0].length === 0) {
+        MID_SENTENCE_CAP_REGEX.lastIndex++
         continue
       }
       const beforePunct = current.slice(Math.max(0, capMatch.index - 12), capMatch.index + 1)
@@ -4225,37 +4547,35 @@ function runLocalRulesTracked(
       }
       const word = capMatch[2]
       const wordStart = capMatch.index + capMatch[1].length
-      midCaps.push({
-        start: wordStart,
-        end: wordStart + word.length,
+      if (midCapCandidates === null) {
+        midCapCandidates = []
+      }
+      midCapCandidates.push({
+        curStart: wordStart,
+        curEnd: wordStart + word.length,
         replacement: word[0].toUpperCase() + word.slice(1),
-      })
-    }
-    for (let i = midCaps.length - 1; i >= 0; i--) {
-      const item = midCaps[i]
-      const applied = applyTrackedEdit(text, current, edits, {
-        curStart: item.start,
-        curEnd: item.end,
-        replacement: item.replacement,
         category: 'grammar',
         reason: isZhUI
           ? '新句子的首字母需要大写。'
           : 'Capitalize the first letter of a new sentence.',
         ruleId: 'mid_sentence_cap',
         source: 'rule',
-      }, protectedRanges, options.ignoredKeys)
+      })
+    }
+    if (midCapCandidates !== null) {
+      const applied = applyTrackedEditsBatch(text, current, edits, midCapCandidates, protectedRanges, options.ignoredKeys)
       current = applied.current
       edits = applied.edits
     }
 
     // 多句段落末尾遗漏句号检测
     const trimmedEnd = current.trimEnd()
-    if (/[.!?]\s+[A-Z]/.test(trimmedEnd) && /[a-z0-9]$/i.test(trimmedEnd)) {
-      const lastWordMatch = trimmedEnd.match(/([a-z0-9'’-]+)$/i)
+    if (MULTI_SENTENCE_REGEX.test(trimmedEnd) && ENDS_WITH_ALNUM_REGEX.test(trimmedEnd)) {
+      const lastWordMatch = trimmedEnd.match(LAST_WORD_REGEX)
       if (lastWordMatch) {
         const lastWord = lastWordMatch[1]
         const wordStart = trimmedEnd.length - lastWord.length
-        const applied = applyTrackedEdit(text, current, edits, {
+        const applied = applyTrackedEditsBatch(text, current, edits, [{
           curStart: wordStart,
           curEnd: trimmedEnd.length,
           replacement: `${lastWord}.`,
@@ -4265,7 +4585,7 @@ function runLocalRulesTracked(
             : 'Missing terminal punctuation at the end of the paragraph; add a period ".".',
           ruleId: 'missing_terminal_period',
           source: 'rule',
-        }, protectedRanges, options.ignoredKeys)
+        }], protectedRanges, options.ignoredKeys)
         current = applied.current
         edits = applied.edits
       }
@@ -4742,10 +5062,26 @@ export async function analyzeGrammar(
       })
 
       if (harperEdits.length > 0 && !options.signal?.aborted) {
-        for (const h of harperEdits) {
-          // 若与本地规则命中区间重叠，保留本地规则（中文学习者语法解析更贴切）；不重叠则补全检出
-          const overlapsExisting = mergedEdits.some(e => h.start < e.origEnd && h.end > e.origStart)
-          if (overlapsExisting) {
+        const localEdits = localTracked.edits
+        let orderedHarper = harperEdits
+        for (let i = 1; i < harperEdits.length; i++) {
+          if (harperEdits[i].start < harperEdits[i - 1].start) {
+            orderedHarper = [...harperEdits].sort((a, b) => a.start - b.start)
+            break
+          }
+        }
+
+        let localIdx = 0
+        let lastAcceptedHarperEnd = -1
+        for (const h of orderedHarper) {
+          // 若与本地规则或已采纳 Harper 区间重叠，保留前者；不重叠则补全检出
+          if (h.start < lastAcceptedHarperEnd) {
+            continue
+          }
+          while (localIdx < localEdits.length && localEdits[localIdx].origEnd <= h.start) {
+            localIdx++
+          }
+          if (localIdx < localEdits.length && localEdits[localIdx].origStart < h.end) {
             continue
           }
           const ignoreKey = buildGrammarIgnoreKey({
@@ -4767,6 +5103,7 @@ export async function analyzeGrammar(
             ruleId: `harper_${h.kind.toLowerCase()}`,
             source: 'harper',
           })
+          lastAcceptedHarperEnd = h.end
           usedHarper = true
         }
       }
