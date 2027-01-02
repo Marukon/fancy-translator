@@ -195,16 +195,20 @@ function handleApplyGrammar(corrected: string) {
 
             <div class="ms-auto flex items-center gap-1.5 flex-shrink-0">
               <ModeSelect v-if="!isCurrentGrammar" class="flex-shrink min-w-0" />
-              <DouButton
-                small
-                :title="t('history')"
-                :aria-label="t('history')"
-                class="flex items-center gap-1 text-xs py-1.5 px-2.5"
-                @click="historyOpen = true"
-              >
-                <div class="i-mingcute-history-line text-base" aria-hidden="true" />
-                <span class="hidden sm:inline">{{ t('history') }}</span>
-              </DouButton>
+              <HistoryDrawer v-model:open="historyOpen" @select="handleHistorySelect">
+                <template #trigger>
+                  <DouButton
+                    small
+                    type="button"
+                    :title="t('history')"
+                    :aria-label="t('history')"
+                    class="flex items-center gap-1 text-xs py-1.5 px-2.5"
+                  >
+                    <div class="i-mingcute-history-line text-base" aria-hidden="true" />
+                    <span class="hidden sm:inline">{{ t('history') }}</span>
+                  </DouButton>
+                </template>
+              </HistoryDrawer>
             </div>
           </div>
 
@@ -557,7 +561,6 @@ function handleApplyGrammar(corrected: string) {
         </section>
       </div>
     </template>
-    <HistoryDrawer v-model:open="historyOpen" @select="handleHistorySelect" />
   </div>
 </template>
 
