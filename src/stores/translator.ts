@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { isDictionaryCandidate, resolveDictionaryEntry } from '@/utils/dict.util'
 import { buildGrammarIgnoreKey, GRAMMAR_IGNORED_STORAGE_KEY } from '@/utils/grammar-ignore.util'
 import { analyzeGrammar, applySingleGrammarIssue } from '@/utils/grammar.util'
+import { getLocalizedLanguageName } from '@/utils/lang-display.util'
 
 export interface LanguageDetectionResult {
   detectedLanguage: string
@@ -615,9 +616,18 @@ export const useTranslatorStore = defineStore('translator', () => {
           return t
         }
 
-        const targetLangName = targetLanguage === 'zh-Hans' ? '中文' : (targetLanguage === 'en' ? '英语' : targetLanguage)
+        const targetLangName = getLocalizedLanguageName(targetLanguage, locale.value, t('unknown_language'))
 
         const res = await resolveDictionaryEntry(text, {
+          locale: locale.value,
+          labels: {
+            pronunciation: t('dict_label_pronunciation'),
+            coreTranslation: t('dict_label_core_translation'),
+            coreDefinition: t('dict_label_core_definition'),
+            defaultPartOfSpeech: t('dict_label_default_pos'),
+            example: t('dict_label_example'),
+            exampleTranslation: t('dict_label_example_translation'),
+          },
           showPhonetics: dictShowPhonetics.value,
           showExamples: dictShowExamples.value,
           targetLangName,
@@ -764,8 +774,8 @@ export const useTranslatorStore = defineStore('translator', () => {
         targetLanguage: currentTargetLang,
         status: 'error',
         error: new Error(t('lang_pair_not_supported', {
-          sourceLang: currentSourceLang,
-          targetLang: currentTargetLang,
+          sourceLang: getLocalizedLanguageName(currentSourceLang, locale.value, t('unknown_language')),
+          targetLang: getLocalizedLanguageName(currentTargetLang, locale.value, t('unknown_language')),
         })),
       }
     }
