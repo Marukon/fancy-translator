@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { HistoryItem } from '@/stores/history'
+import type { RecoveryDescriptor } from '@/utils/error-recovery.util'
 import { useStorage, useTextareaAutosize } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DouButton from '@/components/base/DouButton.vue'
 import DouProgress from '@/components/base/DouProgress.vue'
@@ -10,12 +11,14 @@ import CopyButton from '@/components/CopyButton.vue'
 import GrammarResult from '@/components/GrammarResult.vue'
 import HistoryDrawer from '@/components/HistoryDrawer.vue'
 import ModeSelect from '@/components/ModeSelect.vue'
+import RecoveryBanner from '@/components/RecoveryBanner.vue'
 import SourceSelect from '@/components/SourceSelect.vue'
 import SpeechButton from '@/components/SpeechButton.vue'
 import TargetSelect from '@/components/TargetSelect.vue'
 import { useDisplayName } from '@/composables/useDisplayName'
 import { useHistoryStore } from '@/stores/history'
 import { useTranslatorStore } from '@/stores/translator'
+import { classifyError } from '@/utils/error-recovery.util'
 import { renderMarkdown } from '@/utils/markdown.util'
 import { cleanPdfText } from '@/utils/text.util'
 
@@ -50,6 +53,7 @@ const {
 } = storeToRefs(translatorStore)
 
 const {
+  switchTab,
   sendToGrammarTab,
   toggleGrammarErrors,
   toggleGrammarIdiomatic,
@@ -57,7 +61,89 @@ const {
   restoreIgnoredGrammarEntry,
   clearIgnoredGrammarEntries,
   acceptSingleGrammarIssue,
+  retryLanguageDetector,
+  retryTranslator,
+  selectManualSourceLanguage,
 } = translatorStore
+
+const unsupportedBrowserDescriptor = classifyError(null, 'unsupported_browser')
+const isRetryingDetector = ref(false)
+const isRetryingTranslator = ref(false)
+const clipboardErrorDescriptor = ref<RecoveryDescriptor | null>(null)
+let clipboardAlertTimer: ReturnType<typeof setTimeout> | undefined
+
+const languageDetectorErrorDescriptor = computed<RecoveryDescriptor | null>(() => {
+  if (languageDetectorStatus.value?.status !== 'error') {
+    return null
+  }
+  return classifyError(languageDetectorStatus.value.error, 'language_detector')
+})
+
+const translatorErrorDescriptor = computed<RecoveryDescriptor | null>(() => {
+  if (translatorStatus.value?.status !== 'error') {
+    return null
+  }
+  return classifyError(translatorStatus.value.error, 'translator')
+})
+
+const translatorErrorContextLabel = computed(() => {
+  const status = translatorStatus.value
+  if (!status?.sourceLanguage || !status?.targetLanguage) {
+    return undefined
+  }
+  return `${displayName.value.getLabel(status.sourceLanguage)} -> ${displayName.value.getLabel(status.targetLanguage)}`
+})
+
+function dismissClipboardAlert() {
+  if (clipboardAlertTimer !== undefined) {
+    clearTimeout(clipboardAlertTimer)
+    clipboardAlertTimer = undefined
+  }
+  clipboardErrorDescriptor.value = null
+}
+
+function showClipboardAlert(error: unknown) {
+  dismissClipboardAlert()
+  clipboardErrorDescriptor.value = classifyError(error, 'clipboard')
+  clipboardAlertTimer = setTimeout(() => {
+    clipboardErrorDescriptor.value = null
+    clipboardAlertTimer = undefined
+  }, 6000)
+}
+
+onBeforeUnmount(() => {
+  dismissClipboardAlert()
+})
+
+async function handleRetryLanguageDetector() {
+  if (isRetryingDetector.value) {
+    return
+  }
+  isRetryingDetector.value = true
+  try {
+    await retryLanguageDetector()
+  }
+  finally {
+    isRetryingDetector.value = false
+  }
+}
+
+async function handleRetryTranslator() {
+  if (isRetryingTranslator.value) {
+    return
+  }
+  isRetryingTranslator.value = true
+  try {
+    await retryTranslator()
+  }
+  finally {
+    isRetryingTranslator.value = false
+  }
+}
+
+function handleSelectManualSourceLanguage() {
+  selectManualSourceLanguage()
+}
 
 const disabledTextarea = computed(() => {
   const _isTranslatorSupported = isTranslatorSupported.value
@@ -149,6 +235,11 @@ function handlePasteEvent(e: ClipboardEvent) {
 }
 
 async function handlePaste() {
+  dismissClipboardAlert()
+  if (!navigator.clipboard?.readText) {
+    showClipboardAlert(new Error('Clipboard readText API is unavailable'))
+    return
+  }
   try {
     const clip = await navigator.clipboard.readText()
     if (clip) {
@@ -157,6 +248,7 @@ async function handlePaste() {
   }
   catch (e) {
     console.error('Failed to read clipboard:', e)
+    showClipboardAlert(e)
   }
 }
 
@@ -175,8 +267,11 @@ function handleApplyGrammar(corrected: string) {
 <template>
   <div class="mx-auto mt-2 flex flex-col gap-4 max-w-1280px">
     <div class="h-8px md:h-16px" />
-    <div v-if="!isTranslatorSupported && !isCurrentGrammar" class="error-container f-ring">
-      {{ t('browser_not_support') }}
+    <div v-if="!isTranslatorSupported && !isCurrentGrammar" class="unsupported-browser-wrap">
+      <RecoveryBanner
+        :descriptor="unsupportedBrowserDescriptor"
+        @fallback="switchTab('grammar')"
+      />
     </div>
     <template v-else>
       <div
@@ -222,6 +317,15 @@ function handleApplyGrammar(corrected: string) {
             class="source-textarea"
             @paste="handlePasteEvent"
           />
+
+          <div v-if="clipboardErrorDescriptor" class="source-inline-alert">
+            <RecoveryBanner
+              :descriptor="clipboardErrorDescriptor"
+              compact
+              dismissible
+              @dismiss="dismissClipboardAlert"
+            />
+          </div>
 
           <div class="panel-footer">
             <div class="flex items-center gap-2 flex-wrap">
@@ -438,71 +542,67 @@ function handleApplyGrammar(corrected: string) {
                   </div>
                 </div>
               </div>
+              <template v-if="sourceLanguage === 'auto'">
+                <div
+                  v-if="!isLanguageDetectorSupported || languageDetectorStatus?.status === 'downloading'"
+                  class="status-card flex flex-col gap-2 select-none items-center justify-center"
+                >
+                  <template v-if="!isLanguageDetectorSupported">
+                    {{ t('browser_not_support_language_detection') }}
+                  </template>
+                  <template v-else-if="languageDetectorStatus?.status === 'downloading'">
+                    <div class="flex flex-col gap-4 items-center">
+                      <div class="flex gap-2 items-center">
+                        <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
+                        {{ t('language_detection_model_downloading') }} ({{ ((languageDetectorStatus?.progress || 0) * 100).toFixed(2) }}%)
+                      </div>
+                      <DouProgress
+                        :progress="(languageDetectorStatus?.progress || 0) * 100"
+                        :label="t('language_detection_model_downloading')"
+                      />
+                    </div>
+                  </template>
+                </div>
+                <RecoveryBanner
+                  v-else-if="languageDetectorErrorDescriptor"
+                  :descriptor="languageDetectorErrorDescriptor"
+                  :retrying="isRetryingDetector"
+                  @retry="handleRetryLanguageDetector"
+                  @fallback="handleSelectManualSourceLanguage"
+                />
+              </template>
               <div
-                v-if="!isLanguageDetectorSupported || languageDetectorStatus?.status === 'downloading' || languageDetectorStatus?.status === 'error'"
+                v-if="translatorStatus?.status === 'downloading'"
                 class="status-card flex flex-col gap-2 select-none items-center justify-center"
               >
-                <template v-if="!isLanguageDetectorSupported">
-                  {{ t('browser_not_support_language_detection') }}
-                </template>
-                <template v-else-if="languageDetectorStatus?.status === 'downloading'">
-                  <div class="flex flex-col gap-4 items-center">
-                    <div class="flex gap-2 items-center">
-                      <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
-                      {{ t('language_detection_model_downloading') }} ({{ ((languageDetectorStatus?.progress || 0) * 100).toFixed(2) }}%)
-                    </div>
-                    <DouProgress
-                      :progress="(languageDetectorStatus?.progress || 0) * 100"
-                      :label="t('language_detection_model_downloading')"
-                    />
+                <div class="flex flex-col gap-4 items-center">
+                  <div>
+                    {{ displayName.getLabel(translatorStatus?.sourceLanguage) }} -> {{
+                      displayName.getLabel(translatorStatus?.targetLanguage)
+                    }}
                   </div>
-                </template>
-                <template v-else-if="languageDetectorStatus?.status === 'error'">
-                  <div class="flex flex-col gap-4 items-center">
-                    <div class="flex gap-2 items-center">
-                      <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
-                      {{ t('language_detection_model_download_failed') }}
-                    </div>
-                    {{ languageDetectorStatus?.error?.message }}
+                  <div class="flex gap-2 items-center">
+                    <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
+                    {{
+                      translatorStatus?.noNeedToDownload ? t('translator_model_loading') : t('translator_model_downloading') }}
+                    <template v-if="!translatorStatus?.noNeedToDownload">
+                      ({{ ((translatorStatus?.progress || 0) * 100).toFixed(2) }}%)
+                    </template>
                   </div>
-                </template>
+                  <DouProgress
+                    v-if="!translatorStatus?.noNeedToDownload"
+                    :progress="(translatorStatus?.progress || 0) * 100"
+                    :label="t('translator_model_downloading')"
+                  />
+                </div>
               </div>
-              <div
-                v-if="translatorStatus?.status === 'downloading' || translatorStatus?.status === 'error'"
-                class="status-card flex flex-col gap-2 select-none items-center justify-center"
-              >
-                <template v-if="translatorStatus?.status === 'downloading'">
-                  <div class="flex flex-col gap-4 items-center">
-                    <div>
-                      {{ displayName.getLabel(translatorStatus?.sourceLanguage) }} -> {{
-                        displayName.getLabel(translatorStatus?.targetLanguage)
-                      }}
-                    </div>
-                    <div class="flex gap-2 items-center">
-                      <div class="i-mingcute-loading-3-line animate-spin text-lg" aria-hidden="true" />
-                      {{
-                        translatorStatus?.noNeedToDownload ? t('translator_model_loading') : t('translator_model_downloading') }}
-                      <template v-if="!translatorStatus?.noNeedToDownload">
-                        ({{ ((translatorStatus?.progress || 0) * 100).toFixed(2) }}%)
-                      </template>
-                    </div>
-                    <DouProgress
-                      v-if="!translatorStatus?.noNeedToDownload"
-                      :progress="(translatorStatus?.progress || 0) * 100"
-                      :label="t('translator_model_downloading')"
-                    />
-                  </div>
-                </template>
-                <template v-else-if="translatorStatus?.status === 'error'">
-                  <div class="flex flex-col gap-4 items-center">
-                    <div class="flex gap-2 items-center">
-                      <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
-                      {{ t('translator_model_download_failed') }}
-                    </div>
-                    {{ translatorStatus?.error?.message }}
-                  </div>
-                </template>
-              </div>
+              <RecoveryBanner
+                v-else-if="translatorErrorDescriptor"
+                :descriptor="translatorErrorDescriptor"
+                :retrying="isRetryingTranslator"
+                :context-label="translatorErrorContextLabel"
+                @retry="handleRetryTranslator"
+              />
               <template v-else>
                 <div
                   v-if="translateResult?.error"
@@ -894,9 +994,13 @@ function handleApplyGrammar(corrected: string) {
   border: 1px solid var(--border-subtle);
 }
 
-.error-container {
-  --uno: flex items-center justify-center rounded-xl text-sm md:text-lg py-4 px-6 mx-auto;
-  --uno: select-none;
+.unsupported-browser-wrap {
+  --uno: w-full max-w-680px mx-auto;
+}
+
+.source-inline-alert {
+  padding-inline: 1rem;
+  padding-block-end: 0.25rem;
 }
 
 :deep(.markdown-output) {
