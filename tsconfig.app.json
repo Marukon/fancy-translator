@@ -7,7 +7,13 @@
       "@/*": ["./src/*"]
     },
 
-    "types": ["./src/types/language-detector.d.ts", "./src/types/translator.d.ts", "vite-plugin-pwa/vue"]
+    "types": [
+      "./src/types/language-detector.d.ts",
+      "./src/types/language-model.d.ts",
+      "./src/types/proofreader.d.ts",
+      "./src/types/translator.d.ts",
+      "vite-plugin-pwa/vue"
+    ]
   },
   "include": ["env.d.ts", "src/**/*", "src/**/*.vue"],
   "exclude": ["src/**/__tests__/*"]

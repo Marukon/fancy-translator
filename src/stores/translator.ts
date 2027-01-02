@@ -34,17 +34,15 @@ export interface LanguageDetectorStatusItem {
   instance?: any
 }
 
-function getTranslatorAPI(): any {
-  if (typeof (globalThis as any).Translator !== 'undefined') return (globalThis as any).Translator
-  if (typeof (globalThis as any).translation?.createTranslator !== 'undefined') return (globalThis as any).translation
-  if (typeof (globalThis as any).ai?.translator !== 'undefined') return (globalThis as any).ai.translator
+function getTranslatorAPI(): Translator | null {
+  if (typeof globalThis.Translator !== 'undefined')
+    return globalThis.Translator
   return null
 }
 
-function getLanguageDetectorAPI(): any {
-  if (typeof (globalThis as any).LanguageDetector !== 'undefined') return (globalThis as any).LanguageDetector
-  if (typeof (globalThis as any).translation?.createDetector !== 'undefined') return (globalThis as any).translation
-  if (typeof (globalThis as any).ai?.languageDetector !== 'undefined') return (globalThis as any).ai.languageDetector
+function getLanguageDetectorAPI(): LanguageDetector | null {
+  if (typeof globalThis.LanguageDetector !== 'undefined')
+    return globalThis.LanguageDetector
   return null
 }
 
@@ -305,14 +303,11 @@ export const useTranslatorStore = defineStore('translator', () => {
       return
     }
     try {
-      let availability: any = 'available'
+      let availability: LanguageDetectorAvailability | null = 'available'
       if (typeof detectorAPI.availability === 'function') {
         availability = await detectorAPI.availability()
-      } else if (typeof detectorAPI.capabilities === 'function') {
-        const caps = await detectorAPI.capabilities()
-        availability = caps.available
       }
-      if (availability === 'unavailable' || availability === 'no') {
+      if (availability === 'unavailable') {
         isLanguageDetectorSupported.value = false
         languageDetectorStatus.value = {
           status: 'error',
@@ -341,12 +336,12 @@ export const useTranslatorStore = defineStore('translator', () => {
       const controller = new AbortController()
       languageDetectorStatus.value.signal = controller.signal
       languageDetectorStatus.value.controller = controller
-      const createFn = typeof detectorAPI.create === 'function'
-        ? detectorAPI.create.bind(detectorAPI)
-        : (typeof detectorAPI.createDetector === 'function' ? detectorAPI.createDetector.bind(detectorAPI) : null)
-      const instance = await createFn({
-        monitor(monitor: any) {
-          monitor.addEventListener('downloadprogress', (e: any) => {
+      if (typeof detectorAPI.create !== 'function') {
+        throw new TypeError('LanguageDetector.create is unavailable')
+      }
+      const instance = await detectorAPI.create({
+        monitor(monitor) {
+          monitor.addEventListener('downloadprogress', (e) => {
             if (languageDetectorStatus.value) {
               languageDetectorStatus.value.progress = e.loaded || 0
             }
@@ -367,17 +362,11 @@ export const useTranslatorStore = defineStore('translator', () => {
     }
   }
 
-  let cachedBackTranslatePair: { zhCode: string, fwd: any, rev: any } | null = null
+  let cachedBackTranslatePair: { zhCode: string, fwd: TranslatorInstance, rev: TranslatorInstance } | null = null
 
   async function localBackTranslateEn(text: string, signal: AbortSignal): Promise<string | null> {
     const translatorAPI = getTranslatorAPI()
-    if (!translatorAPI || typeof translatorAPI.availability !== 'function') {
-      return null
-    }
-    const createFn = typeof translatorAPI.create === 'function'
-      ? translatorAPI.create.bind(translatorAPI)
-      : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
-    if (!createFn) {
+    if (!translatorAPI || typeof translatorAPI.availability !== 'function' || typeof translatorAPI.create !== 'function') {
       return null
     }
 
@@ -388,7 +377,7 @@ export const useTranslatorStore = defineStore('translator', () => {
         try {
           const fwd = await translatorAPI.availability({ sourceLanguage: 'en', targetLanguage: candidate })
           const rev = await translatorAPI.availability({ sourceLanguage: candidate, targetLanguage: 'en' })
-          if ((fwd === 'available' || fwd === 'readily') && (rev === 'available' || rev === 'readily')) {
+          if (fwd === 'available' && rev === 'available') {
             zhCode = candidate
             break
           }
@@ -401,12 +390,12 @@ export const useTranslatorStore = defineStore('translator', () => {
       }
 
       try {
-        const fwd = await createFn({ sourceLanguage: 'en', targetLanguage: zhCode })
+        const fwd = await translatorAPI.create({ sourceLanguage: 'en', targetLanguage: zhCode })
         if (signal.aborted) {
           fwd?.destroy?.()
           return null
         }
-        const rev = await createFn({ sourceLanguage: zhCode, targetLanguage: 'en' })
+        const rev = await translatorAPI.create({ sourceLanguage: zhCode, targetLanguage: 'en' })
         if (signal.aborted) {
           fwd?.destroy?.()
           rev?.destroy?.()
@@ -734,7 +723,7 @@ export const useTranslatorStore = defineStore('translator', () => {
     ]
 
     let bestPair = langCandidates[0]
-    let status: any = 'unavailable'
+    let status: TranslatorAvailability | null = 'unavailable'
 
     for (const pair of langCandidates) {
       try {
@@ -743,22 +732,20 @@ export const useTranslatorStore = defineStore('translator', () => {
             sourceLanguage: pair.src,
             targetLanguage: pair.tgt,
           })
-        } else if (typeof translatorAPI.capabilities === 'function') {
-          const caps = await translatorAPI.capabilities()
-          status = caps.available
         }
-        if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
+        if (status === 'downloading' || status === 'downloadable' || status === 'available') {
           bestPair = pair
           break
         }
-      } catch (e) {}
+      }
+      catch {}
     }
 
     if (signal.aborted) {
       return
     }
 
-    if (status === 'unavailable' || status === 'no') {
+    if (status === 'unavailable' || status === null) {
       translatorStatus.value = {
         sourceLanguage: currentSourceLang,
         targetLanguage: currentTargetLang,
@@ -769,25 +756,25 @@ export const useTranslatorStore = defineStore('translator', () => {
         })),
       }
     }
-    else if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
+    else if (status === 'downloading' || status === 'downloadable' || status === 'available') {
       translatorStatus.value = {
         sourceLanguage: currentSourceLang,
         targetLanguage: currentTargetLang,
-        noNeedToDownload: status === 'available' || status === 'readily',
+        noNeedToDownload: status === 'available',
         status: 'downloading',
         error: undefined,
         progress: 0,
       }
       try {
-        const createFn = typeof translatorAPI.create === 'function'
-          ? translatorAPI.create.bind(translatorAPI)
-          : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
+        if (typeof translatorAPI.create !== 'function') {
+          throw new TypeError('Translator.create is unavailable')
+        }
 
-        const instance = await createFn({
+        const instance = await translatorAPI.create({
           sourceLanguage: bestPair.src,
           targetLanguage: bestPair.tgt,
-          monitor(monitor: any) {
-            monitor.addEventListener('downloadprogress', (e: any) => {
+          monitor(monitor) {
+            monitor.addEventListener('downloadprogress', (e) => {
               if (signal.aborted) {
                 return
               }
@@ -842,7 +829,7 @@ export const useTranslatorStore = defineStore('translator', () => {
     ]
 
     let bestPair = langCandidates[0]
-    let status: any = 'unavailable'
+    let status: TranslatorAvailability | null = 'unavailable'
 
     for (const pair of langCandidates) {
       try {
@@ -851,32 +838,28 @@ export const useTranslatorStore = defineStore('translator', () => {
             sourceLanguage: pair.src,
             targetLanguage: pair.tgt,
           })
-        } else if (typeof translatorAPI.capabilities === 'function') {
-          const caps = await translatorAPI.capabilities()
-          status = caps.available
         }
-        if (status === 'downloading' || status === 'downloadable' || status === 'available' || status === 'readily' || status === 'after-download') {
+        if (status === 'downloading' || status === 'downloadable' || status === 'available') {
           bestPair = pair
           break
         }
-      } catch (_e) {}
+      }
+      catch {}
     }
 
-    if (status === 'unavailable' || status === 'no') {
+    if (status === 'unavailable' || status === null) {
       return
     }
 
     try {
-      const createFn = typeof translatorAPI.create === 'function'
-        ? translatorAPI.create.bind(translatorAPI)
-        : (typeof translatorAPI.createTranslator === 'function' ? translatorAPI.createTranslator.bind(translatorAPI) : null)
-      if (!createFn) return
+      if (typeof translatorAPI.create !== 'function')
+        return
 
-      const instance = await createFn({
+      const instance = await translatorAPI.create({
         sourceLanguage: bestPair.src,
         targetLanguage: bestPair.tgt,
-        monitor(monitor: any) {
-          monitor.addEventListener('downloadprogress', (e: any) => {
+        monitor(monitor) {
+          monitor.addEventListener('downloadprogress', (e) => {
             if (translatorStatus.value) {
               translatorStatus.value.progress = e.loaded || 0
             }
@@ -889,7 +872,7 @@ export const useTranslatorStore = defineStore('translator', () => {
         translatorStatus.value = {
           sourceLanguage: preloadSource,
           targetLanguage: preloadTarget,
-          noNeedToDownload: status === 'available' || status === 'readily',
+          noNeedToDownload: status === 'available',
           status: 'ready',
           error: undefined,
           progress: 100,
