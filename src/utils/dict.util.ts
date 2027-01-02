@@ -4,13 +4,58 @@
  * 核心功能完全基于浏览器端能力与浏览器翻译引擎运行，无需任何外部大模型服务。
  */
 
+export interface DictionaryLabels {
+  pronunciation: string
+  coreTranslation: string
+  coreDefinition: string
+  defaultPartOfSpeech: string
+  example: string
+  exampleTranslation: string
+}
+
 export interface DictionaryOptions {
+  locale?: string
+  labels?: Partial<DictionaryLabels>
   showPhonetics?: boolean
   showExamples?: boolean
   targetLangName?: string
   signal?: AbortSignal
   onChunk?: (chunk: string) => void
   translatorTranslate?: (text: string) => Promise<string>
+}
+
+const DEFAULT_LABELS_ZH: DictionaryLabels = {
+  pronunciation: '读音',
+  coreTranslation: '核心直译',
+  coreDefinition: '核心释义',
+  defaultPartOfSpeech: '释义',
+  example: '例句',
+  exampleTranslation: '译',
+}
+
+const DEFAULT_LABELS_EN: DictionaryLabels = {
+  pronunciation: 'Pronunciation',
+  coreTranslation: 'Core Translation',
+  coreDefinition: 'Core Meaning',
+  defaultPartOfSpeech: 'Definition',
+  example: 'Example',
+  exampleTranslation: 'Translation',
+}
+
+function isChineseLocale(locale?: string): boolean {
+  return (locale || 'en-US').toLowerCase().startsWith('zh')
+}
+
+function resolveDictionaryLabels(locale?: string, labels?: Partial<DictionaryLabels>): DictionaryLabels {
+  const defaults = isChineseLocale(locale) ? DEFAULT_LABELS_ZH : DEFAULT_LABELS_EN
+  return {
+    pronunciation: labels?.pronunciation || defaults.pronunciation,
+    coreTranslation: labels?.coreTranslation || defaults.coreTranslation,
+    coreDefinition: labels?.coreDefinition || defaults.coreDefinition,
+    defaultPartOfSpeech: labels?.defaultPartOfSpeech || defaults.defaultPartOfSpeech,
+    example: labels?.example || defaults.example,
+    exampleTranslation: labels?.exampleTranslation || defaults.exampleTranslation,
+  }
 }
 
 /**
@@ -91,14 +136,17 @@ export function filterDictOutput(
       // 如果进入了例句块，遇到后续新的词性分类（如 [名词]、[动词]、[n.] 等），退出例句块
       if (
         inExampleBlock
-        && /^(?:[-*•#>\s]*)?(?:\[[a-zA-Z.]+\]|[【\[](?:名词|动词|形容词|副词|代词|介词|连词|感叹词|释义)[】\]])/i.test(trimmed)
+        && /^(?:[-*•#>\s]*)?(?:\[[a-zA-Z.\s-]+\]|[【\[](?:名词|动词|形容词|副词|代词|介词|连词|感叹词|释义)[】\]])/i.test(trimmed)
       ) {
         inExampleBlock = false
       }
 
       if (!inExampleBlock) {
-        // 过滤单行包含“*例句: ...*”或“• 例句: ...”
-        if (!/^(?:[-*•\s]*)?(?:[【\[(]?\s*(?:双语)?例句\s*[】\])]?|Examples?)[：:]/i.test(trimmed)) {
+        // 过滤单行包含“*例句: ...*”、“*Example: ...*”或“*(译: ...)*”/“*(Translation: ...)*”
+        if (
+          !/^(?:[-*•\s]*)?(?:[【\[(]?\s*(?:双语)?例句\s*[】\])]?|Examples?)[：:]/i.test(trimmed)
+          && !/^(?:[-*•\s]*)?[（(]\s*(?:译|Translation)\s*[：:]/i.test(trimmed)
+        ) {
           filtered.push(line)
         }
       }
@@ -110,7 +158,7 @@ export function filterDictOutput(
     lines = lines.filter((line) => {
       const trimmed = line.trim()
       if (
-        /^(?:[-*•#>\s]*)?(?:[【\[(]?\s*(?:英美)?(?:音标|读音|发音)\s*[】\])]?|Phonetics?|Pronunciation)[：:]/i.test(trimmed)
+        /^(?:[-*•#>\s🔊]*)?(?:[【\[(]?\s*(?:英美)?(?:音标|读音|发音)\s*[】\])]?|Phonetics?|Pronunciation)[：:]/i.test(trimmed)
       ) {
         return false
       }
@@ -133,33 +181,61 @@ export function filterDictOutput(
 /**
  * 构建提示词（用于浏览器内置 AI）
  */
-function buildBrowserDictPrompt(
+export function buildBrowserDictPrompt(
   text: string,
-  targetLangName: string = '中文',
+  targetLangName?: string,
   showPhonetics: boolean = false,
   showExamples: boolean = false,
+  locale: string = 'en-US',
 ): string {
+  const isZh = isChineseLocale(locale)
+  const resolvedTargetLang = targetLangName || (isZh ? '中文' : 'English')
+
+  if (isZh) {
+    const rules: string[] = [
+      `请将以下词语作为词典词条进行权威解析，列出其常用词性和${resolvedTargetLang}释义。`,
+    ]
+
+    if (showPhonetics) {
+      rules.push('- 音标要求：请在词条后标明英美音标或标准读音。')
+    }
+    else {
+      rules.push('- 音标要求：严格禁止输出任何音标或注音，不需要发音标注。')
+    }
+
+    if (showExamples) {
+      rules.push('- 例句要求：请附带1~2条典型地道实用的双语例句。')
+    }
+    else {
+      rules.push('- 例句要求：严格禁止输出任何例句！绝对不要输出任何双语例句、用法例句或示例句子。')
+    }
+
+    rules.push('- 格式要求：层次分明、极简专业，严禁任何前言废话、开场白或多余说明，直接输出条目。')
+
+    return `${rules.join('\n')}\n\n待解析词条：\n${text.trim()}`
+  }
+
   const rules: string[] = [
-    `请将以下词语作为词典词条进行权威解析，列出其常用词性和${targetLangName}释义。`,
+    `Analyze the following word or phrase as a concise dictionary entry, listing its common parts of speech and ${resolvedTargetLang} definitions.`,
   ]
 
   if (showPhonetics) {
-    rules.push('- 音标要求：请在词条后标明英美音标或标准读音。')
+    rules.push('- Pronunciation: Include standard IPA phonetics or pronunciation after the headword.')
   }
   else {
-    rules.push('- 音标要求：严格禁止输出任何音标或注音，不需要发音标注。')
+    rules.push('- Pronunciation: Strictly omit all phonetic transcriptions and pronunciation guides.')
   }
 
   if (showExamples) {
-    rules.push('- 例句要求：请附带1~2条典型地道实用的双语例句。')
+    rules.push('- Examples: Include 1-2 natural, practical bilingual example sentences.')
   }
   else {
-    rules.push('- 例句要求：严格禁止输出任何例句！绝对不要输出任何双语例句、用法例句或示例句子。')
+    rules.push('- Examples: Strictly omit all example sentences. Do not include any usage examples or sample sentences.')
   }
 
-  rules.push('- 格式要求：层次分明、极简专业，严禁任何前言废话、开场白或多余说明，直接输出条目。')
+  rules.push('- Format: Keep the output well-structured, concise, and professional. Output the entry directly without any preamble or extra commentary.')
 
-  return `${rules.join('\n')}\n\n待解析词条：\n${text.trim()}`
+  return `${rules.join('\n')}\n\nEntry to analyze:\n${text.trim()}`
 }
 
 /**
@@ -172,11 +248,15 @@ async function streamFromBrowserAi(
   const aiObj = (globalThis as any).ai
   const lm = aiObj?.languageModel || (globalThis as any).LanguageModel
   if (!lm || typeof lm.create !== 'function') {
-    throw new Error('未启用浏览器端 Prompt API')
+    throw new Error('Browser Prompt API is not available')
   }
 
+  const systemPrompt = isChineseLocale(options.locale)
+    ? '你是一个严格执行用户格式限制的双语词典解析引擎。当用户禁止输出例句时严禁包含任何例句，当用户禁止输出音标时严禁包含音标。仅输出精炼的词性与释义。'
+    : 'You are a bilingual dictionary engine that strictly follows the user\'s formatting constraints. Omit all example sentences when examples are disabled, and omit all phonetic transcriptions when pronunciation is disabled. Output only concise parts of speech and definitions.'
+
   const session = await lm.create({
-    systemPrompt: '你是一个严格执行用户格式限制的双语词典解析引擎。当用户禁止输出例句时严禁包含任何例句，当用户禁止输出音标时严禁包含音标。仅输出精炼的词性与释义。',
+    systemPrompt,
     signal: options.signal,
   })
 
@@ -230,14 +310,18 @@ export async function resolveDictionaryEntry(
   options: DictionaryOptions,
 ): Promise<string> {
   const cleanWord = text.trim()
+  const isZh = isChineseLocale(options.locale)
+  const labels = resolveDictionaryLabels(options.locale, options.labels)
+  const sep = isZh ? '：' : ': '
 
   // 1. 若浏览器内置了端侧 Prompt API，优先使用纯浏览器本地 AI
   try {
     const prompt = buildBrowserDictPrompt(
       cleanWord,
-      options.targetLangName || '中文',
+      options.targetLangName,
       options.showPhonetics || false,
       options.showExamples || false,
+      options.locale,
     )
     return await streamFromBrowserAi(prompt, options)
   }
@@ -252,7 +336,7 @@ export async function resolveDictionaryEntry(
       baseTranslation = await options.translatorTranslate(cleanWord)
     }
     catch (err) {
-      console.warn('[Dictionary] 浏览器翻译引擎获取直译失败:', err)
+      console.warn('[Dictionary] Failed to get base translation:', err)
     }
   }
 
@@ -275,13 +359,13 @@ export async function resolveDictionaryEntry(
 
           lines.push(`📖 **${cleanWord}**`)
           if (options.showPhonetics && phonetic) {
-            lines.push(`🔊 读音：\`${phonetic}\``)
+            lines.push(`🔊 ${labels.pronunciation}${sep}\`${phonetic}\``)
           }
-          lines.push(`🎯 核心直译：**${baseTranslation}**\n`)
+          lines.push(`🎯 ${labels.coreTranslation}${sep}**${baseTranslation}**\n`)
 
           // 提取词性与细分义项
           for (const meaning of (item.meanings || []).slice(0, 3)) {
-            const pos = meaning.partOfSpeech || '释义'
+            const pos = meaning.partOfSpeech || labels.defaultPartOfSpeech
             lines.push(`**[${pos}]**`)
             for (let i = 0; i < Math.min(meaning.definitions?.length || 0, 2); i++) {
               const def = meaning.definitions[i]
@@ -302,8 +386,8 @@ export async function resolveDictionaryEntry(
                   }
                   catch {}
                 }
-                lines.push(`  *例句: ${def.example}*`)
-                lines.push(`  *(译: ${egTrans})*`)
+                lines.push(`  *${labels.example}${sep}${def.example}*`)
+                lines.push(`  *(${labels.exampleTranslation}${sep}${egTrans})*`)
               }
             }
             lines.push('')
@@ -328,11 +412,11 @@ export async function resolveDictionaryEntry(
   // 中文或其他语言，或离线状态：基于浏览器翻译引擎输出结构化词典格式
   const lines: string[] = [
     `📖 **${cleanWord}**\n`,
-    `🎯 核心释义：**${baseTranslation}**`,
+    `🎯 ${labels.coreDefinition}${sep}**${baseTranslation}**`,
   ]
 
   if (options.showPhonetics) {
-    lines.splice(1, 0, `🔊 读音：\`/${cleanWord}/\``)
+    lines.splice(1, 0, `🔊 ${labels.pronunciation}${sep}\`/${cleanWord}/\``)
   }
 
   const rawResult = lines.join('\n')

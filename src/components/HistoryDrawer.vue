@@ -40,7 +40,8 @@ function formatTime(timestamp: number) {
     return t('just_now')
   }
   if (diff < 60 * 60 * 1000) {
-    return `${Math.floor(diff / (60 * 1000))} ${t('minutes_ago')}`
+    const minutes = Math.floor(diff / (60 * 1000))
+    return t('minutes_ago', { count: minutes }, minutes)
   }
   const date = new Date(timestamp)
   return `${date.getMonth() + 1}/${date.getDate()} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`

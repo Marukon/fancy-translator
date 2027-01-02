@@ -483,7 +483,7 @@ onBeforeUnmount(() => {
     <!-- 本地引擎来源提示 -->
     <div class="engine-meta select-none">
       <span class="i-mingcute-bulb-line text-xs flex-shrink-0" aria-hidden="true" />
-      <span>{{ t('grammar_engine_prefix') }}：{{ engineLabel }}</span>
+      <span>{{ t('grammar_engine_meta', { engine: engineLabel }) }}</span>
     </div>
   </div>
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import ColorModeSwitcher from './components/ColorModeSwitcher.vue'
 import LangSwitcher from './components/LangSwitcher.vue'
 import Logo from './components/logo.vue'
@@ -8,6 +10,12 @@ import WorkspaceTabs from './components/WorkspaceTabs.vue'
 import { useDarkMode } from './composables/useDarkMode'
 
 useDarkMode()
+
+const { t, locale } = useI18n()
+
+watch(locale, () => {
+  document.title = t('app_title')
+}, { immediate: true })
 </script>
 
 <template>
@@ -19,7 +27,7 @@ useDarkMode()
         >
           <Logo :stroke-width="1.25" class="text-0.875em" />
         </div>
-        布布翻译
+        {{ t('app_title') }}
       </h1>
       <WorkspaceTabs />
     </div>
@@ -34,14 +42,16 @@ useDarkMode()
   </main>
   <footer class="flex flex-col items-end gap-1 select-none py-4">
     <p class="whitespace-nowrap text-xs md:text-sm text-pink-500 dark:text-pink-400 font-medium">
-      Lovingly created by Bubu for Yier. ❤️
+      {{ t('footer_love') }}
     </p>
-    <p class="whitespace-nowrap text-xs md:text-sm opacity-60">
-      Based on open-source project by <a
-        href="https://github.com/daidr/fancy-translator" target="_blank"
-        rel="noopener" class="underline hover:opacity-100"
-      >DAIDR</a>
-    </p>
+    <i18n-t keypath="footer_credits" tag="p" class="whitespace-nowrap text-xs md:text-sm opacity-60">
+      <template #author>
+        <a
+          href="https://github.com/daidr/fancy-translator" target="_blank"
+          rel="noopener" class="underline hover:opacity-100"
+        >DAIDR</a>
+      </template>
+    </i18n-t>
   </footer>
   <ReloadPrompt />
 </template>
