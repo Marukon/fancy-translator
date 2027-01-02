@@ -1,0 +1,24 @@
+<script setup lang="ts">
+import { useAnnouncer } from '@/composables/useAnnouncer'
+
+const { politeMessage, assertiveMessage } = useAnnouncer()
+</script>
+
+<template>
+  <div
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    class="visually-hidden"
+  >
+    {{ politeMessage }}
+  </div>
+  <div
+    role="alert"
+    aria-live="assertive"
+    aria-atomic="true"
+    class="visually-hidden"
+  >
+    {{ assertiveMessage }}
+  </div>
+</template>

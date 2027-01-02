@@ -77,6 +77,11 @@ const open = ref(false)
   --uno: text-lg cursor-pointer select-none;
   --uno: transition duration-100;
 
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
   .label {
     --uno: flex-grow min-w-0 whitespace-nowrap text-ellipsis overflow-hidden;
   }
@@ -114,7 +119,14 @@ const open = ref(false)
     }
 
     &[data-highlighted] {
-      --uno: bg-dark-300/5 dark:bg-light-300/5 outline-none;
+      --uno: bg-dark-300/8 dark:bg-light-300/10;
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
     }
 
     &.popup-label[data-state="checked"] {
@@ -130,6 +142,18 @@ const open = ref(false)
   .scroll-button {
     --uno: h-20px flex cursor-default items-center justify-center;
     --uno: bg-transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .select-wrapper:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  :deep(.popup-wrapper) .popup-label[data-highlighted],
+  :deep(.popup-wrapper) .popup-label:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 </style>

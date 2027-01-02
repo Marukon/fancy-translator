@@ -13,6 +13,7 @@ import ModeSelect from '@/components/ModeSelect.vue'
 import SourceSelect from '@/components/SourceSelect.vue'
 import SpeechButton from '@/components/SpeechButton.vue'
 import TargetSelect from '@/components/TargetSelect.vue'
+import { getDownloadMilestone, useAnnouncer } from '@/composables/useAnnouncer'
 import { useDisplayName } from '@/composables/useDisplayName'
 import { useHistoryStore } from '@/stores/history'
 import { useTranslatorStore } from '@/stores/translator'
@@ -76,10 +77,34 @@ const renderedMarkdown = computed(() => {
 })
 
 const { t } = useI18n()
+const { announcePolite, announceAssertive } = useAnnouncer()
 
-// 自动写入历史记录（当翻译完成且有内容时）
+watch(
+  () => !isTranslatorSupported.value && !isCurrentGrammar.value,
+  (unsupported) => {
+    if (unsupported) {
+      announceAssertive(t('browser_not_support'))
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => !isLanguageDetectorSupported.value && !isCurrentGrammar.value && isTranslatorSupported.value,
+  (unsupported) => {
+    if (unsupported) {
+      announceAssertive(t('browser_not_support_language_detection'))
+    }
+  },
+  { immediate: true },
+)
+
+// 自动写入历史记录（当翻译完成且有内容时）并播报状态变化
 watch(isTranslating, (translating, wasTranslating) => {
-  if (wasTranslating && !translating) {
+  if (translating && !wasTranslating) {
+    announcePolite(t('translating_status'))
+  }
+  else if (wasTranslating && !translating) {
     if (sourceText.value.trim() && replacedTranslationResult.value.trim()) {
       historyStore.addHistory({
         sourceText: sourceText.value,
@@ -88,8 +113,84 @@ watch(isTranslating, (translating, wasTranslating) => {
         targetLang: translatorStatus.value?.targetLanguage || realTargetLanguage.value || 'zh-Hans',
       })
     }
+    if (!translateResult.value?.error && translateResult.value?.duration) {
+      announcePolite(t('translation_completed_duration', {
+        duration: translateResult.value.duration.toFixed(2),
+      }))
+    }
   }
 })
+
+watch(() => translateResult.value?.error?.message, (message) => {
+  if (message) {
+    announceAssertive(message)
+  }
+})
+
+let lastLangDetectMilestone = 0
+let lastLangDetectStatus: string | undefined
+
+watch(languageDetectorStatus, (status) => {
+  const currentStatus = status?.status
+  if (currentStatus === 'downloading') {
+    const milestone = getDownloadMilestone(status?.progress || 0)
+    if (milestone > lastLangDetectMilestone) {
+      lastLangDetectMilestone = milestone
+      announcePolite(`${t('language_detection_model_downloading')} (${milestone}%)`)
+    }
+    else if (lastLangDetectStatus !== 'downloading' && milestone === 0) {
+      announcePolite(t('language_detection_model_downloading'))
+    }
+  }
+  else {
+    lastLangDetectMilestone = 0
+    if (currentStatus === 'error' && lastLangDetectStatus !== 'error') {
+      const detail = status?.error?.message
+      announceAssertive(
+        detail
+          ? `${t('language_detection_model_download_failed')}: ${detail}`
+          : t('language_detection_model_download_failed'),
+      )
+    }
+  }
+  lastLangDetectStatus = currentStatus
+}, { deep: true })
+
+let lastTranslatorMilestone = 0
+let lastTranslatorStatus: string | undefined
+
+watch(translatorStatus, (status) => {
+  const currentStatus = status?.status
+  if (currentStatus === 'downloading') {
+    if (status?.noNeedToDownload) {
+      if (lastTranslatorStatus !== 'downloading') {
+        announcePolite(t('translator_model_loading'))
+      }
+    }
+    else {
+      const milestone = getDownloadMilestone(status?.progress || 0)
+      if (milestone > lastTranslatorMilestone) {
+        lastTranslatorMilestone = milestone
+        announcePolite(`${t('translator_model_downloading')} (${milestone}%)`)
+      }
+      else if (lastTranslatorStatus !== 'downloading' && milestone === 0) {
+        announcePolite(t('translator_model_downloading'))
+      }
+    }
+  }
+  else {
+    lastTranslatorMilestone = 0
+    if (currentStatus === 'error' && lastTranslatorStatus !== 'error') {
+      const detail = status?.error?.message
+      announceAssertive(
+        detail
+          ? `${t('translator_model_download_failed')}: ${detail}`
+          : t('translator_model_download_failed'),
+      )
+    }
+  }
+  lastTranslatorStatus = currentStatus
+}, { deep: true })
 
 // 自动清洗开关打开时，立即清洗当前已有文本
 watch(autoCleanPdf, (val) => {
@@ -175,7 +276,7 @@ function handleApplyGrammar(corrected: string) {
 <template>
   <div class="mx-auto mt-2 flex flex-col gap-4 max-w-1280px">
     <div class="h-8px md:h-16px" />
-    <div v-if="!isTranslatorSupported && !isCurrentGrammar" class="error-container f-ring">
+    <div v-if="!isTranslatorSupported && !isCurrentGrammar" role="alert" class="error-container f-ring">
       {{ t('browser_not_support') }}
     </div>
     <template v-else>
@@ -432,7 +533,7 @@ function handleApplyGrammar(corrected: string) {
                     <p class="whitespace-nowrap">
                       {{ displayName.getLabel(item.detectedLanguage) }}
                     </p>
-                    <p class="whitespace-nowrap opacity-60">
+                    <p class="whitespace-nowrap confidence-value">
                       {{ (item.confidence * 100).toPrecision(4) }}%
                     </p>
                   </div>
@@ -443,7 +544,9 @@ function handleApplyGrammar(corrected: string) {
                 class="status-card flex flex-col gap-2 select-none items-center justify-center"
               >
                 <template v-if="!isLanguageDetectorSupported">
-                  {{ t('browser_not_support_language_detection') }}
+                  <div role="alert">
+                    {{ t('browser_not_support_language_detection') }}
+                  </div>
                 </template>
                 <template v-else-if="languageDetectorStatus?.status === 'downloading'">
                   <div class="flex flex-col gap-4 items-center">
@@ -458,7 +561,7 @@ function handleApplyGrammar(corrected: string) {
                   </div>
                 </template>
                 <template v-else-if="languageDetectorStatus?.status === 'error'">
-                  <div class="flex flex-col gap-4 items-center">
+                  <div role="alert" class="flex flex-col gap-4 items-center">
                     <div class="flex gap-2 items-center">
                       <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
                       {{ t('language_detection_model_download_failed') }}
@@ -494,7 +597,7 @@ function handleApplyGrammar(corrected: string) {
                   </div>
                 </template>
                 <template v-else-if="translatorStatus?.status === 'error'">
-                  <div class="flex flex-col gap-4 items-center">
+                  <div role="alert" class="flex flex-col gap-4 items-center">
                     <div class="flex gap-2 items-center">
                       <div class="i-mingcute-warning-line text-lg" aria-hidden="true" />
                       {{ t('translator_model_download_failed') }}
@@ -637,14 +740,20 @@ function handleApplyGrammar(corrected: string) {
 }
 
 .source-textarea {
-  --uno: outline-none w-full resize-none text-xl flex-grow min-h-0 text-justify bg-transparent;
+  --uno: w-full resize-none text-xl flex-grow min-h-0 text-justify bg-transparent;
   min-block-size: 132px;
   padding-inline: 1rem;
   padding-block: 0.875rem;
   line-height: 1.6;
 
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
+  }
+
   &::placeholder {
-    --uno: text-stone-400 dark:text-stone-500;
+    color: var(--text-placeholder);
+    opacity: 1;
   }
 }
 
@@ -663,7 +772,8 @@ function handleApplyGrammar(corrected: string) {
 
 .target-plain-output {
   &.is-placeholder {
-    --uno: text-stone-400 dark:text-stone-500 select-none;
+    color: var(--text-placeholder);
+    --uno: select-none;
   }
 }
 
@@ -880,7 +990,8 @@ function handleApplyGrammar(corrected: string) {
 }
 
 .duration-chip {
-  --uno: text-xs font-mono opacity-55 whitespace-nowrap select-none;
+  --uno: text-xs font-mono whitespace-nowrap select-none;
+  color: var(--text-muted);
 }
 
 .status-card {
@@ -892,6 +1003,10 @@ function handleApplyGrammar(corrected: string) {
 .confidence-pill {
   --uno: lh-[normal] text-xs px-2 py-1 flex flex-col rounded-lg;
   border: 1px solid var(--border-subtle);
+}
+
+.confidence-value {
+  color: var(--text-muted);
 }
 
 .error-container {

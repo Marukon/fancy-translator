@@ -2,6 +2,7 @@
 import { useSpeechSynthesis } from '@vueuse/core'
 import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAnnouncer } from '@/composables/useAnnouncer'
 import DouButton from './base/DouButton.vue'
 
 declare global {
@@ -16,6 +17,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const { announcePolite } = useAnnouncer()
 
 const {
   isSupported,
@@ -45,6 +47,15 @@ function handleClick() {
 watch(() => props.text, () => {
   if (isPlaying.value) {
     stop()
+  }
+})
+
+watch(isPlaying, (playing, wasPlaying) => {
+  if (playing && !wasPlaying) {
+    announcePolite(t('speech_started'))
+  }
+  else if (!playing && wasPlaying) {
+    announcePolite(t('speech_stopped'))
   }
 })
 </script>

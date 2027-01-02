@@ -13,7 +13,7 @@
   --source-accent-border: color-mix(in oklab, var(--source-accent) 30%, transparent);
   --surface-source: rgba(255, 255, 255, 0.82);
   --surface-source-header: color-mix(in oklab, var(--source-accent) 5%, rgba(255, 255, 255, 0.9));
-  --border-source: rgba(28, 25, 23, 0.14);
+  --border-source: #7a746e;
   --border-source-focus: color-mix(in oklab, var(--source-accent) 52%, transparent);
   --shadow-source: 0 12px 32px -12px rgba(29, 78, 216, 0.10), 0 2px 6px -1px rgba(28, 25, 23, 0.05);
   --shadow-source-focus: 0 14px 36px -12px rgba(29, 78, 216, 0.18), 0 0 0 3px color-mix(in oklab, var(--source-accent) 14%, transparent);
@@ -67,7 +67,10 @@
 
   /* Shared UI tokens */
   --surface-popup: rgba(255, 255, 255, 0.94);
-  --border-subtle: rgba(28, 25, 23, 0.12);
+  --text-muted: #5e5954;
+  --text-placeholder: #635e59;
+  --border-subtle: #857f7a;
+  --progress-indicator: #57534e;
   --focus-ring-color: var(--source-accent);
   --scrollbar-thumb: #a8a29e;
   --scrollbar-thumb-hover: #78716c;
@@ -84,7 +87,7 @@
   --source-accent-border: color-mix(in oklab, var(--source-accent) 36%, transparent);
   --surface-source: rgba(34, 35, 39, 0.78);
   --surface-source-header: color-mix(in oklab, var(--source-accent) 7%, rgba(38, 40, 46, 0.88));
-  --border-source: rgba(255, 255, 255, 0.13);
+  --border-source: #868b96;
   --border-source-focus: color-mix(in oklab, var(--source-accent) 56%, transparent);
   --shadow-source: 0 14px 36px -14px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
   --shadow-source-focus: 0 16px 40px -14px rgba(0, 0, 0, 0.52), 0 0 0 3px color-mix(in oklab, var(--source-accent) 20%, transparent);
@@ -135,7 +138,10 @@
   --sticky-close-hover: rgba(255, 255, 255, 0.14);
 
   --surface-popup: rgba(30, 31, 35, 0.94);
-  --border-subtle: rgba(255, 255, 255, 0.12);
+  --text-muted: #a8a29e;
+  --text-placeholder: #a1a1aa;
+  --border-subtle: #7d828c;
+  --progress-indicator: #a8a29e;
   --scrollbar-thumb: #6b7280;
   --scrollbar-thumb-hover: #9ca3af;
 }
@@ -159,6 +165,9 @@
     --border-target: CanvasText;
     --border-source-focus: Highlight;
     --border-subtle: ButtonBorder;
+    --text-muted: CanvasText;
+    --text-placeholder: CanvasText;
+    --progress-indicator: Highlight;
     --focus-ring-color: Highlight;
   }
 }

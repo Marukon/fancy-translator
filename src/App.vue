@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiveAnnouncer from './components/base/LiveAnnouncer.vue'
 import ColorModeSwitcher from './components/ColorModeSwitcher.vue'
 import LangSwitcher from './components/LangSwitcher.vue'
 import Logo from './components/logo.vue'
@@ -44,6 +45,7 @@ useDarkMode()
     </p>
   </footer>
   <ReloadPrompt />
+  <LiveAnnouncer />
 </template>
 
 <style scoped></style>
